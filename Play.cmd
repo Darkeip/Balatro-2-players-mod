@@ -103,10 +103,13 @@ function Install-Duel($cache) {
     $files = @(
         'MultiplayerPvP\pvp_api\duel.lua',
         'MultiplayerPvP\ui\lobby\controls.lua',
-        'Duel\Duel.json', 'Duel\main.lua', 'Duel\link.lua', 'Duel\board.lua', 'Duel\relay.lua'
+        'MultiplayerPvP\ui\game\game_state.lua',
+        'MultiplayerPvP\lib\phantom.lua',
+        'Duel\Duel.json', 'Duel\main.lua', 'Duel\link.lua', 'Duel\board.lua', 'Duel\relay.lua',
+        'Duel\seat.lua', 'Duel\web.lua'
     )
     if (-not (Test-Path -LiteralPath (Join-Path $root 'Duel\Duel.json'))) {
-        $version = 'da701cc8dae3fbd0069ba5ee9a2fbbc69eb31c4f'
+        $version = '7da98f4462e192c826fd2d4799eb4897f7d3e4dd'
         $root = Join-Path $cache "Balatro-2-players-mod-$version"
         $missing = $files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }
         if ($missing) {
