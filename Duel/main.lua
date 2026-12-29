@@ -10,8 +10,11 @@ local Web = assert(SMODS.load_file("web.lua", mod.id))(duel)
 local auto_open = false
 for _, value in pairs(arg or {}) do
     if value == "duelpc" then
+        duel.desktop = true
         auto_open = true
         MPAPI.connect = function() end
+        -- This panel only reports the unrelated public account connection.
+        MPAPI.account_button.as_uibox = function() end
     end
 end
 if duel.seat then
@@ -104,7 +107,11 @@ local function menu()
         button("duel_join", tr("Войти (ПК)", "Join (PC)"), G.C.BLUE)
     end
     rows[#rows + 1] = { n = G.UIT.R, config = { align = "cm", padding = 0.12 }, nodes = buttons }
-    if not duel.link then
+    if not duel.link and duel.desktop then
+        rows[#rows + 1] = UIBox_button({ button = "language_selection",
+            label = {tr("Язык игры", "Game language") .. "   /   " .. G.LANG.label}, colour = G.C.UI.BACKGROUND_INACTIVE,
+            minw = 10.1, minh = 0.63, scale = 0.36 })
+    elseif not duel.link then
         rows[#rows + 1] = UIBox_button({ button = "duel_browser",
             label = {tr("Ссылка для браузера", "Browser guest · Create link")}, colour = G.C.UI.BACKGROUND_INACTIVE,
             minw = 10.1, minh = 0.63, scale = 0.36 })
@@ -233,6 +240,7 @@ end
 
 function duel.connected(link)
     duel.overlay = nil
+    duel.status = ""
     G.FUNCS.exit_overlay_menu()
     PVP.open_duel_lobby(link, duel.lives, duel.classic)
     if link.udp and link.host then
@@ -258,6 +266,14 @@ end
 
 MPAPI.on_lobby_gone(PVP.id, function(lobby)
     if lobby.duel and duel.link == lobby.duel then stop() end
+    if lobby.duel and duel.desktop and G.STAGE == G.STAGES.MAIN_MENU then
+        G.E_MANAGER:add_event(Event({blockable=false, blocking=false, func=function()
+            if not duel.link and MPAPI.get_focused_mod() == PVP.id then
+                MPAPI._internal.deactivate_mod()
+            end
+            return true
+        end}))
+    end
 end)
 
 local original_menu = create_UIBox_main_menu_buttons

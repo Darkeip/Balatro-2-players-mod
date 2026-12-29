@@ -1,11 +1,13 @@
 local duel = ...
 local lg = love.graphics
+local scene = assert(SMODS.load_file("scene.lua", SMODS.current_mod.id))()
 local split, next_sample, last_full, previous = false, 0, 0, nil
 local quads = {}
 
 function duel.reset_board()
     next_sample, last_full, previous = 0, 0, nil
     quads = {}
+    scene.reset()
 end
 
 -- Sprite references are coordinates in each player's own atlas. Never serialize
@@ -66,6 +68,7 @@ function duel.changed_board(now)
     if not split or now < next_sample or not G.GAME.round_resets then return end
     next_sample = now + 0.2
     local board = snapshot()
+    if not duel.link.udp then board.scene = scene.latest() end
     local encoded = MPAPI.json_encode(board)
     if encoded == previous and now - last_full < 3 then return end
     previous, last_full = encoded, now
@@ -75,6 +78,12 @@ end
 local resize = love.resize
 function love.resize(w, h)
     resize(split and math.floor(w * 2 / 3) or w, h)
+end
+
+local press = love.mousepressed
+function love.mousepressed(x, ...)
+    if split and x >= math.floor(lg.getWidth()*2/3) then return end
+    return press(x, ...)
 end
 
 function duel.update_view()
@@ -133,9 +142,71 @@ local function row(title, list, top, height)
     end
 end
 
+local function phase_label(board)
+    local names = G.SETTINGS.language == "ru"
+        and {shop="Магазин", pack="Набор", select="Выбор блайнда", reward="Награда", over="Итог"}
+        or {shop="Shop", pack="Booster", select="Blind select", reward="Cash out", over="Game over"}
+    local blind = G.P_BLINDS[board.blind]
+    return names[board.phase] or (blind and localize({ type = "name_text", set = "Blind", key = board.blind })) or "PvP"
+end
+
+local function scene_labels(board, w, h, margin)
+    local tr = duel.tr
+    local goal = PVP.LOBBY.config.starting_lives
+    local us = math.max(0, goal - (tonumber(board.lives) or goal))
+    local them = math.max(0, goal - PVP.GAME.lives)
+    local size = math.min(w/19, h/20)
+    lg.setColor(0.06, 0.12, 0.14, 0.95)
+    lg.rectangle("fill", 0, 0, w, size*2.4)
+    label(tr("ВЫ", "YOU"), size*0.7, size*0.56, w*0.25, size, G.C.BLUE)
+    label(us.." : "..them, w*0.32, size*0.26, w*0.36, size*1.5, G.C.WHITE, "center")
+    label(tr("СОПЕРНИК", "RIVAL"), w*0.655, size*0.56, w*0.31, size, G.C.RED, "right")
+    if margin >= size*4.5 then
+        label(tr("До ", "First to ")..goal, 0, size*2.65, w, size*0.84, G.C.GOLD, "center")
+    end
+    if margin >= size*7 then
+        label(phase_label(board), size*0.7, margin-size*2.85, w*0.64, size*1.12)
+        label(tr("Анте ", "Ante ")..board.ante, w*0.7, margin-size*2.8, w*0.26, size, G.C.GOLD, "right")
+        label(tr("Руки ", "Hands ")..board.hands, size*0.7, margin-size*1.45, w*0.28, size*0.85, G.C.BLUE)
+        label(tr("Сбросы ", "Discards ")..board.discards, w*0.33, margin-size*1.45, w*0.34, size*0.85, G.C.RED, "center")
+        label("$"..board.cash, w*0.7, margin-size*1.45, w*0.26, size*0.85, G.C.GOLD, "right")
+    end
+    -- When there is room below the full table, enlarge the cards together.
+    if margin >= size*7 then
+        local shop = board.phase == "shop" or board.phase == "pack"
+        local list = shop and board.action or #board.hand > 0 and board.hand or board.jokers
+        if #list > 0 then
+            local scale = math.min(w/400, (margin-size*2)/134)
+            lg.push()
+            lg.translate((w - 400*scale)/2, h-margin+size*0.3)
+            lg.scale(scale)
+            row(shop and phase_label(board) or (list == board.hand and tr("Рука", "Hand") or tr("Джокеры", "Jokers")), list, 0, 128)
+            lg.pop()
+        end
+    end
+    lg.setColor(0.07, 0.67, 0.6, 1)
+    lg.rectangle("fill", 0, 0, 3, h)
+    local offline = love.timer.getTime() - duel.link.last_peer > 7
+    if offline or margin > size*1.7 then
+        local hint = offline and tr("Восстановление связи...", "Reconnecting...") or tr("Наведите мышь для увеличения", "Hover to zoom")
+        label(hint, 8, h-size*1.5, w-16, size*0.8, offline and G.C.GOLD or G.C.UI.TEXT_LIGHT, "center")
+    end
+end
+
 local function draw_panel(w, h)
     local ru = G.SETTINGS.language == "ru"
     local board = duel.opponent
+    if board and board.scene then
+        lg.push("all")
+        local ok, margin = pcall(scene.paint, board.scene, w, h)
+        lg.pop()
+        if ok and margin then
+            return scene_labels(board, w, h, margin)
+        elseif not ok and not duel.scene_error then
+            duel.scene_error = true
+            sendWarnMessage(tostring(margin), "Duel")
+        end
+    end
     local scale = math.min(w / 400, h / 670)
     lg.setColor(0.08, 0.16, 0.18, 1)
     lg.rectangle("fill", 0, 0, w, h)
@@ -151,10 +222,7 @@ local function draw_panel(w, h)
     local goal = PVP.LOBBY.config.starting_lives
     local points = math.max(0, goal - PVP.GAME.lives)
     label((ru and "Очки " or "Pts ") .. points .. "/" .. goal, 250, 10, 128, 26, G.C.RED, "right")
-    local names = ru and { shop = "Магазин", pack = "Набор", select = "Выбор блайнда", reward = "Награда", over = "Итог" }
-        or { shop = "Shop", pack = "Booster", select = "Blind select", reward = "Cash out", over = "Game over" }
-    local blind = G.P_BLINDS[board.blind]
-    local phase = names[board.phase] or (blind and localize({ type = "name_text", set = "Blind", key = board.blind })) or "PvP"
+    local phase = phase_label(board)
     label(phase, 22, 51, 237, 22)
     label((ru and "Анте " or "Ante ") .. tostring(board.ante), 260, 51, 118, 22, G.C.GOLD, "right")
     lg.setColor(0.05, 0.10, 0.12, 1)
@@ -174,7 +242,11 @@ end
 
 local draw = Game.draw
 function Game:draw()
-    draw(self)
+    if split and duel.link and not duel.link.udp then
+        scene.draw(draw, self, love.timer.getTime())
+    else
+        draw(self)
+    end
     if not split then return end
     local w, h = lg.getDimensions()
     local x = math.floor(w * 2 / 3)

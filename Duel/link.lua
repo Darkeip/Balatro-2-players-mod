@@ -88,19 +88,41 @@ end
 function Link:publish(kind, board)
     self.serial = self.serial + 1
     local packet = { kind = kind, serial = self.serial, client = self.client, peer = self.peer,
-        ack = self.received, events = self.pending, board = board }
+        ack = self.received, events = self.pending, board = board, seen = self.seen }
+    local clear = MPAPI.json_encode(packet)
+    -- A large snapshot must never crowd reliable actions out of a packet.
+    if #clear > 109980 and board then
+        packet.board = nil
+        clear = MPAPI.json_encode(packet)
+    end
     local nonce = assert(crypto.random_bytes(12))
-    local wire = assert(crypto.aes256gcm_encrypt(self.out_key, nonce, MPAPI.json_encode(packet)))
+    local wire = assert(crypto.aes256gcm_encrypt(self.out_key, nonce, clear))
     if #wire > 110000 then error("Duel packet too large") end
     if self.udp then
         assert(#wire < 65000, "Local packet too large")
         if self.port then self.udp:sendto(nonce .. wire, "127.0.0.1", self.port) end
     else
-        -- Every packet includes the unacknowledged events. A slow socket
-        -- never blocks the game or queues an entire history of old boards.
+        -- Keep all subscriptions warm. Send replaceable scenes on the most
+        -- recent working route, and fan out on loss or missing feedback.
+        -- Handshakes, reliable actions and periodic probes use every route.
+        local now = love.timer.getTime()
+        local single = board and board.scene and not self.pending[1] and self.active_slot
+            and now - (self.last_probe or 0) < 3 and now - self.last_peer < 1.5
+            and self.peer_seen and self.serial - self.peer_seen < 8
+        local preferred
         for _, route in ipairs(self.routes) do
-            if route.online and (route.tx:getCount() < 3 or kind == "leave") then
-                route.tx:push(nonce .. wire)
+            if single and route.slot == self.active_slot and route.online and route.tx:getCount() < 2 then
+                preferred = route
+            end
+        end
+        if preferred then
+            preferred.tx:push(nonce .. wire)
+        else
+            self.last_probe = now
+            for _, route in ipairs(self.routes) do
+                if route.online and (route.tx:getCount() < 3 or kind == "leave") then
+                    route.tx:push(nonce .. wire)
+                end
             end
         end
     end
@@ -123,6 +145,7 @@ function Link:receive(wire, port, slot)
         self.seen = data.serial
     end
     if slot then self.active_slot = slot end
+    if type(data.seen) == "number" then self.peer_seen = data.seen end
 
     if self.host and data.kind == "join" then
         if self.udp then self.port = port end

@@ -12,8 +12,12 @@ local TILES_PER_ROW = 3
 
 function O.visible_settings(cat, config)
 	local list = {}
+	local lobby = MPAPI.get_current_lobby()
 	for _, setting in ipairs(PVP.LOBBY_SETTINGS) do
-		if setting.cat == cat and PVP.lobby_setting_visible(setting, config) then
+		-- Duel always awards points on an unfinished blind. The normal
+		-- MultiplayerPvP life-loss toggle has no effect on that rule.
+		local fixed = lobby and lobby.duel and setting.key == "death_on_round_loss"
+		if not fixed and setting.cat == cat and PVP.lobby_setting_visible(setting, config) then
 			list[#list + 1] = setting
 		end
 	end
