@@ -1,6 +1,14 @@
 -- Darkeip fork, 2026-12-29. Private two-client transport for the optional
 -- BalatroDuel mod. Keep the existing private lobby, referee and action handlers.
 -- Local practice and Nakama lobbies still use MPAPI's normal dispatch.
+-- Keep the two-player referee and its start/leave handlers. This content
+-- profile has neither the Attrition bans nor a boss replacement, at any ante.
+PVP.DUEL_CLASSIC = "gamemode_mp_duel_classic"
+PVP.Gamemode({
+    key = "duel_classic",
+    get_blinds_by_ante = function() return nil, nil, nil end,
+})
+
 local dispatch_local = MPAPI._internal.dispatch_local_action
 MPAPI._internal.dispatch_local_action = function(instance, target)
     local lobby = instance._lobby
@@ -70,12 +78,12 @@ function PVP.receive_duel_event(lobby, event)
     action:on_receive(lobby.is_host and "guest" or "host", event.params)
 end
 
-function PVP.open_duel_lobby(link, lives)
+function PVP.open_duel_lobby(link, lives, classic)
     local mode = PVP.GamemodeKey.PVP_NEMESIS
     PVP.reset_lobby_config()
     PVP.LOBBY.setting_choices = { starting_lives = lives }
     PVP.LOBBY.config.ruleset = PVP.RulesetKey.VANILLA
-    PVP.LOBBY.config.gamemode = "gamemode_mp_attrition"
+    PVP.LOBBY.config.gamemode = classic and PVP.DUEL_CLASSIC or "gamemode_mp_attrition"
     PVP._pvp_kind = PVP.LobbyAccess.PRIVATE
     PVP._pvp_gamemode = mode
     PVP.resolve_current_lobby_settings()

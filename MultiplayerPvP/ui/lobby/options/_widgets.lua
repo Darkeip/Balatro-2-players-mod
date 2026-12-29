@@ -41,6 +41,8 @@ function O.can_edit()
 end
 
 function O.label(setting)
+	local lobby = MPAPI.get_current_lobby()
+	if lobby and lobby.duel and setting.key == "starting_lives" then return lobby.duel:points_label() end
 	return localize("k_pvp_set_" .. setting.key)
 end
 
@@ -118,6 +120,11 @@ local function value_cycle(setting, ctx, editable)
 	end
 	if not editable then
 		values, options, current = { value }, { O.value_label(setting, value) }, 1
+	end
+	local lobby = MPAPI.get_current_lobby()
+	if lobby and lobby.duel and editable and #options > 1 then
+		return lobby.duel:option_cycle("mp_pvp_opt_cycle", options, current, value_colour(setting, value),
+			setting.key, values, O.control_id(setting))
 	end
 	return create_option_cycle({
 		id = O.control_id(setting),
@@ -314,6 +321,8 @@ function O.build_pane()
 	}
 	local variant = setting.description_variant and setting.description_variant(ctx.config)
 	local desc = localize("k_pvp_set_" .. setting.key .. "_desc" .. (variant and "_" .. variant or ""))
+	local lobby = MPAPI.get_current_lobby()
+	if lobby and lobby.duel and setting.key == "starting_lives" then desc = lobby.duel:points_label(true) end
 	for line in (desc .. "\n"):gmatch("(.-)\n") do
 		rows[#rows + 1] = { n = G.UIT.R, config = { align = "cl", minw = PANE_W }, nodes = { text(line, 0.34) } }
 	end

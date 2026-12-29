@@ -12,6 +12,42 @@ local function read_seat()
     end
 end
 duel.seat = read_seat()
+
+-- Lovely creates its own log window. Only hide windows belonging to this PID.
+-- Keep the guest's SDL event loop running so its browser and LAN links stay live.
+local function setup_windows()
+    if love.system.getOS() ~= "Windows" then return end
+    local ffi = require("ffi")
+    ffi.cdef[[
+        unsigned long __stdcall GetCurrentProcessId(void);
+        void* __stdcall FindWindowExA(void*, void*, const char*, const char*);
+        unsigned long __stdcall GetWindowThreadProcessId(void*, unsigned long*);
+        int __stdcall ShowWindow(void*, int);
+        int __stdcall GetWindowTextA(void*, char*, int);
+    ]]
+    local ui = ffi.load("user32")
+    local pid = ffi.C.GetCurrentProcessId()
+    local owner, title = ffi.new("unsigned long[1]"), ffi.new("char[256]")
+    local function hide()
+        local hwnd
+        repeat
+            hwnd = ui.FindWindowExA(nil, hwnd, nil, nil)
+            if hwnd == nil then break end
+            ui.GetWindowThreadProcessId(hwnd, owner)
+            if owner[0] == pid and ui.GetWindowTextA(hwnd, title, 256) > 0 then
+                local name = ffi.string(title)
+                if name:match("^Lovely %d") or (duel.seat and (name == "Balatro" or name == "Duel - Browser guest")) then
+                    ui.ShowWindow(hwnd, 0)
+                end
+            end
+        until false
+    end
+    hide()
+    duel.hide_windows = hide
+end
+local ok, err = pcall(setup_windows)
+if not ok then sendWarnMessage(tostring(err), "Duel") end
+
 if duel.seat then
     -- This process is exclusively a local seat. No public matchmaking or
     -- account connection is needed. The main game keeps its normal startup.
@@ -100,6 +136,8 @@ function duel.web_state()
     if G.STAGE ~= G.STAGES.RUN then
         local lobby = MPAPI.get_current_lobby()
         return {phase = "lobby", lives=PVP.LOBBY.config.starting_lives,
+            classic=PVP.LOBBY.config.gamemode == PVP.DUEL_CLASSIC,
+            differentSeeds=PVP.LOBBY.config.different_seeds == true,
             ready=lobby and PVP.lobby.ready:is_ready("guest") or false,
             enabled=not not (lobby and PVP.lobby.buttons_initialized)}
     end

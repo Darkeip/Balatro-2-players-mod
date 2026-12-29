@@ -62,6 +62,7 @@ end
 
 local function mode_plates(ctx)
 	local lobby = MPAPI.get_current_lobby()
+	if lobby and lobby.duel then return lobby.duel:mode_controls() end
 	local queue_mode = lobby and ((lobby:get_metadata() or {}).queue_mode or (lobby.is_host and PVP._pvp_gamemode)) or nil
 	local nodes = {}
 	for _, part in ipairs(PVP.lobby_mode_parts(queue_mode, ctx.config.ruleset)) do
@@ -152,13 +153,15 @@ end
 
 local function build_screen()
 	local ctx = O.context()
+	local lobby = MPAPI.get_current_lobby()
+	local hint = lobby and lobby.duel and lobby.duel:options_hint()
 	return create_UIBox_generic_options({
 		contents = {
 			{ n = G.UIT.C, config = { align = "cm" }, nodes = {
 				header(ctx),
 				{ n = G.UIT.R, config = { align = "tm", padding = 0.1 }, nodes = { rail(ctx), list(ctx), pane() } },
 				{ n = G.UIT.R, config = { align = "cm", padding = 0.05 }, nodes = {
-					text(localize("k_pvp_opt_footer"), 0.3, G.C.UI.TEXT_INACTIVE, { shadow = false }),
+					text(hint or localize("k_pvp_opt_footer"), 0.32, hint and G.C.GOLD or G.C.UI.TEXT_INACTIVE, { shadow = false }),
 				} },
 			} },
 		},

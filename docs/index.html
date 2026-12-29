@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#093934">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; script-src 'sha256-bsIRoQsGPQXmvliKuMUICRJVoKff6TfBhYmBtWy/cUY='; style-src 'sha256-HQh8rNmMT9yN3EYa9dfC0dDV/UOm+tXBOP4iBlx7rtg='; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; script-src 'sha256-93vWCbHJr2yoRdFfghKuMqk1mG73zvHtSSWQrVdSy2k='; style-src 'sha256-HQh8rNmMT9yN3EYa9dfC0dDV/UOm+tXBOP4iBlx7rtg='; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Duel 1×1</title>
 <style>:root{color-scheme:dark;--cream:#fff4d8;--gold:#ffcb59;--mint:#79ebbf;--red:#ff7467;--navy:#0a2226;--line:#ffffff24;font:16px/1.3 "Trebuchet MS",Arial,sans-serif;color:var(--cream);background:#092c2b}
 *{box-sizing:border-box}
@@ -660,7 +660,8 @@ function table(root,b,own,opponent){
     const block=el("div","focus");
     if(own){
       block.append(el("h2","",t("Игра до "+goal+" очк.","First to "+goal)),
-        el("p","",b.ready?t("Ожидаем старта ведущего","Waiting for the host to start"):t("У вас общий сид. Руки открыты.","Same seed. Both hands are visible.")),
+        el("p","",b.classic?t("Обычные боссы","Normal bosses"):t("PvP-боссы","PvP bosses")),
+        el("p","",b.ready?t("Ожидаем старта ведущего","Waiting for the host to start"):b.differentSeeds?t("Разные сиды. Руки открыты.","Different seeds. Open hands."):t("Общий сид. Руки открыты.","Same seed. Open hands.")),
         tools(cmd("ready",b.ready?t("Отменить готовность","Unready"):t("Готов","Ready"),"gold")));
     }else block.append(el("h2","",t("Ведущий","Host")),el("p","",t("Стол появится после старта","Table appears when the match starts")));
     root.append(block);return;

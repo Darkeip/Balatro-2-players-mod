@@ -1,5 +1,5 @@
 local mod = SMODS.current_mod
-local duel = { lives = 4, status = "" }
+local duel = { lives = 9, classic = true, status = "" }
 mod.duel = duel
 duel.worker = assert(SMODS.NFS.read(mod.path .. "relay.lua"))
 local Link = assert(SMODS.load_file("link.lua", mod.id))(duel)
@@ -21,13 +21,18 @@ local function line(text, size, color)
     } }
 end
 
+duel.tr = tr
+assert(SMODS.load_file("options.lua", mod.id))(duel, Link)
+
 local function lives_picker(count)
     local values = {}
     for i = 1, 16 do values[i] = tostring(i) end
-    return create_option_cycle({
-        label = tr("Очков до победы", "Points to win"), options = values, current_option = count,
-        colour = G.C.RED, w = 2.7, scale = 0.5, opt_callback = "duel_lives",
-    })
+    return { n = G.UIT.R, config = { align = "cm" }, nodes = {
+        { n = G.UIT.C, config = { align = "cm", padding = 0.04 }, nodes = {
+            line(tr("Очков до победы", "Points to win"), 0.32),
+            Link:option_cycle("duel_lives", values, count, G.C.RED),
+        } },
+    } }
 end
 
 function Link:life_controls()
@@ -77,10 +82,16 @@ local function menu()
     if duel.link then
         if duel.invite then
             button("duel_copy", duel.link.udp and tr("Копировать ссылку", "Copy link") or tr("Копировать код", "Copy invite"), G.C.BLUE)
+            if duel.link.udp and duel.link.host and duel.link.lobby then
+                rows[#rows + 1] = UIBox_button({ button = "duel_show_lobby",
+                    label = { tr("Перейти в лобби", "Open lobby") }, colour = G.C.GREEN,
+                    minw = 10.1, minh = 0.85, scale = 0.46 })
+            end
         end
         button("duel_cancel", tr("Отменить", "Cancel"), G.C.RED)
     else
         rows[#rows + 1] = lives_picker(duel.lives)
+        rows[#rows + 1] = duel.mode_row()
         rows[#rows + 1] = UIBox_button({ button = "duel_browser",
             label = {tr("Создать ссылку для браузера", "Browser guest · Create link")}, colour = HEX("008984"),
             minw = 10.1, minh = 0.96, scale = 0.51 })
@@ -95,6 +106,7 @@ local function menu()
     }) })
     duel.overlay = G.OVERLAY_MENU
 end
+duel.refresh_menu = menu
 
 local function initial()
     duel.status = tr("По ссылке или с двух ПК с модом", "Web link or two modded PCs")
@@ -130,6 +142,11 @@ end
 function duel.invite_ready(code)
     duel.invite = code
     G.FUNCS.duel_copy()
+end
+
+G.FUNCS.duel_show_lobby = function()
+    if duel.overlay and duel.overlay == G.OVERLAY_MENU then G.FUNCS.exit_overlay_menu() end
+    duel.overlay = nil
 end
 
 G.FUNCS.duel_copy_link = function()
@@ -182,7 +199,7 @@ G.FUNCS.duel_host = function() begin(Link.create) end
 G.FUNCS.duel_browser = function()
     begin(Link.web_host)
     if duel.link then
-        duel.status = tr("Запускаем второе окно игры...", "Starting the guest game window...")
+        duel.status = tr("Запускаем гостя в фоне...", "Starting guest in background...")
         menu()
     end
 end
@@ -193,7 +210,7 @@ end
 function duel.connected(link)
     duel.overlay = nil
     G.FUNCS.exit_overlay_menu()
-    PVP.open_duel_lobby(link, duel.lives)
+    PVP.open_duel_lobby(link, duel.lives, duel.classic)
     if link.udp and link.host then
         duel.status = tr("Готовим ссылку...", "Preparing link...")
         menu()
@@ -209,9 +226,7 @@ function duel.deliver(lobby, event)
             duel.invite_ready(event.url)
             return
         elseif event.kind == "browser_connected" then
-            if duel.overlay and duel.overlay == G.OVERLAY_MENU then G.FUNCS.exit_overlay_menu() end
-            duel.overlay = nil
-            return
+            return G.FUNCS.duel_show_lobby()
         end
     end
     PVP.receive_duel_event(lobby, event)
@@ -242,6 +257,7 @@ function Game:update(dt)
         duel.seat.started = true
         love.audio.setVolume(0)
         love.window.setTitle("Duel - Browser guest")
+        if duel.hide_windows then duel.hide_windows() end
         G.F_NO_SAVING = true
         begin(Link.web_guest)
     end
@@ -264,4 +280,10 @@ function Game:update(dt)
         end
     end
     duel.update_view()
+end
+
+local quit = love.quit
+function love.quit(...)
+    if quit and quit(...) then return true end
+    if duel.link then duel.link:close() end
 end

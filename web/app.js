@@ -81,7 +81,8 @@ function table(root,b,own,opponent){
     const block=el("div","focus");
     if(own){
       block.append(el("h2","",t("Игра до "+goal+" очк.","First to "+goal)),
-        el("p","",b.ready?t("Ожидаем старта ведущего","Waiting for the host to start"):t("У вас общий сид. Руки открыты.","Same seed. Both hands are visible.")),
+        el("p","",b.classic?t("Обычные боссы","Normal bosses"):t("PvP-боссы","PvP bosses")),
+        el("p","",b.ready?t("Ожидаем старта ведущего","Waiting for the host to start"):b.differentSeeds?t("Разные сиды. Руки открыты.","Different seeds. Open hands."):t("Общий сид. Руки открыты.","Same seed. Open hands.")),
         tools(cmd("ready",b.ready?t("Отменить готовность","Unready"):t("Готов","Ready"),"gold")));
     }else block.append(el("h2","",t("Ведущий","Host")),el("p","",t("Стол появится после старта","Table appears when the match starts")));
     root.append(block);return;

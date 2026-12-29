@@ -230,6 +230,9 @@ end
 
 function PVP.lobby_setting_visible(setting, config)
 	if setting.hidden then return false end
+	if PVP.DUEL_CLASSIC and config.gamemode == PVP.DUEL_CLASSIC then
+		if setting.key == "pvp_start_round" or setting.key == "normal_bosses" or setting.key == "pvp_countdown_seconds" then return false end
+	end
 	local parent = setting.parent and by_key[setting.parent]
 	if parent and not PVP.lobby_setting_visible(parent, config) then
 		return false
@@ -334,4 +337,7 @@ end
 function PVP.resolve_current_lobby_settings()
 	local config = PVP.LOBBY.config
 	PVP.resolve_lobby_settings(config, PVP.LOBBY.setting_choices or {}, PVP.lobby_settings_policy(config.ruleset))
+	if PVP.DUEL_CLASSIC and config.gamemode == PVP.DUEL_CLASSIC then
+		config.normal_bosses = false
+	end
 end

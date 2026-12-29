@@ -101,6 +101,9 @@ PVP.lobby.build_mode_plate = part_node
 -- read from the lobby's own metadata, so a key left over from an earlier lobby is
 -- never shown; the host's own key covers the moment before its first write lands.
 function PVP.lobby.build_mode_banner(lobby)
+	if lobby.duel then
+		return { n = G.UIT.R, config = { align = "cm", padding = 0.1 }, nodes = lobby.duel:mode_controls() }
+	end
 	local queue_mode = (lobby:get_metadata() or {}).queue_mode or (lobby.is_host and PVP._pvp_gamemode) or nil
 	local parts = PVP.lobby_mode_parts(queue_mode, PVP.LOBBY.config.ruleset)
 	if #parts == 0 then

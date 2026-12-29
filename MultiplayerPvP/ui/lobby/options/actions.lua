@@ -72,7 +72,9 @@ G.FUNCS.mp_pvp_opt_restore = function()
 		return
 	end
 	PVP.LOBBY.setting_choices = {}
-	PVP.LOBBY.config.ruleset = PVP.LOBBY_STANDARD_RULESET
+	local lobby = MPAPI.get_current_lobby()
+	PVP.LOBBY.config.ruleset = lobby.duel and PVP.RulesetKey.VANILLA or PVP.LOBBY_STANDARD_RULESET
+	if lobby.duel then PVP.LOBBY.config.gamemode = PVP.DUEL_CLASSIC end
 	changed()
 end
 
