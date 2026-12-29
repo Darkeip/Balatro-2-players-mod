@@ -38,7 +38,7 @@ function Expand-Package($package, $cache, $target) {
         Write-Host "Downloading $($package.Name)..."
         foreach ($mirror in 'ccdn', 'gcdn') {
             $url = "https://$mirror.thunderstore.io/live/repository/packages/$($package.Name).zip"
-            & curl.exe --fail --silent --show-error --location --max-time 60 --output $zip $url
+            & curl.exe --fail --silent --show-error --location --retry 2 --retry-all-errors --connect-timeout 10 --max-time 60 --output $zip $url
             if ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath $zip).Hash -eq $package.Hash) {
                 $valid = $true
                 break
@@ -97,103 +97,52 @@ function Install-PvP($game, $cache) {
     }
 }
 
-function Get-StreamKey($secret, $purpose) {
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try {
-        $bytes = [Text.Encoding]::UTF8.GetBytes("balatro-tournament-v1/${purpose}/$secret")
-        return [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').Substring(0, 24).ToLowerInvariant()
-    } finally { $sha.Dispose() }
-}
-
-function Find-Window($processName, $profile = '', $timeout = 20) {
-    $end = [datetime]::UtcNow.AddSeconds($timeout)
-    do {
-        if ($processName -eq 'Balatro') {
-            # Lovely can own the process's reported main window.
-            $window = [MatchWindows]::FindWindow([NullString]::Value, 'Balatro')
-            if ($window -ne [IntPtr]::Zero) { return $window }
-            Start-Sleep -Milliseconds 500
-            continue
+function Install-Duel($cache) {
+    $root = Split-Path -Parent $env:BALATRO_LAUNCHER
+    $mods = Join-Path $env:APPDATA 'Balatro\Mods'
+    $files = @(
+        'MultiplayerPvP\pvp_api\duel.lua',
+        'MultiplayerPvP\ui\lobby\controls.lua',
+        'Duel\Duel.json', 'Duel\main.lua', 'Duel\link.lua', 'Duel\board.lua', 'Duel\relay.lua'
+    )
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'Duel\Duel.json'))) {
+        $version = 'da701cc8dae3fbd0069ba5ee9a2fbbc69eb31c4f'
+        $root = Join-Path $cache "Balatro-2-players-mod-$version"
+        $missing = $files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }
+        if ($missing) {
+            $url = "https://codeload.github.com/Darkeip/Balatro-2-players-mod/zip/$version"
+            $archive = Join-Path $cache "$version.zip"
+            & curl.exe -fLsS --retry 3 --retry-all-errors --connect-timeout 10 --max-time 60 -o $archive $url
+            if ($LASTEXITCODE -ne 0) { throw 'GitHub unavailable. Download the repository ZIP, extract it and run Play.cmd.' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $cache -Force
         }
-        foreach ($process in Get-Process -Name $processName -ErrorAction SilentlyContinue) {
-            if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
-            if ($profile) {
-                $info = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)"
-                if ($info.CommandLine -notlike "*$profile*") { continue }
-            }
-            return $process.MainWindowHandle
+    }
+    $changes = foreach ($file in $files) {
+        $source = Join-Path $root $file
+        $dest = Join-Path $mods $file
+        if (-not (Test-Path -LiteralPath $source)) { throw "Missing $file. Extract the full ZIP first." }
+        if (-not (Test-Path -LiteralPath $dest) -or (Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) {
+            $file
         }
-        Start-Sleep -Milliseconds 250
-    } while ([datetime]::UtcNow -lt $end)
-    if ($processName -eq 'Balatro') {
-        throw 'Steam did not open the Balatro window. Check Steam for a cloud sync or sign-in prompt, then run Play.cmd again.'
     }
-    throw "Could not find the $processName window."
-}
-
-function Start-SideBySide($cache) {
-    Write-Host '[H] Host the screen share    [J] Join a friend'
-    do { $choice = (Read-Host 'H / J').Trim().ToUpperInvariant() } until ($choice -in 'H','J')
-    if ($choice -eq 'H') {
-        $secret = [guid]::NewGuid().ToString('N')
-        Write-Host "Send this screen-share code to your friend: $secret"
-        Set-Clipboard -Value $secret
-        $own = 'host'; $other = 'guest'
-    } else {
-        do { $secret = (Read-Host 'Paste the screen-share code').Trim().ToLowerInvariant() } until ($secret -match '^[0-9a-f]{32}$')
-        $own = 'guest'; $other = 'host'
+    if (-not $changes) { return }
+    if (Get-Process Balatro -ErrorAction SilentlyContinue) { throw 'Close Balatro to install Duel.' }
+    New-Item -ItemType Directory -Force -Path (Join-Path $mods 'Duel') | Out-Null
+    foreach ($file in $changes) {
+        Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $mods $file) -Force
     }
-    $push = Get-StreamKey $secret $own
-    $view = Get-StreamKey $secret $other
-    $password = Get-StreamKey $secret 'password'
-    $sender = "https://vdo.ninja/?push=$push&password=$password&screenshare2&autostart&novideo&noaudio"
-    $viewer = "https://vdo.ninja/?view=$view&password=$password&cleanoutput&muted"
-
-    $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
-    $chrome = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
-    $browser = @($edge, $chrome, (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')) |
-        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $browser) { throw 'Install Edge or Chrome for the opponent view.' }
-    $processName = [IO.Path]::GetFileNameWithoutExtension($browser)
-    $profile = Join-Path $cache 'OpponentView'
-    Start-Process -FilePath $browser -ArgumentList @('--new-window', "`"$sender`"")
-    Write-Host 'In the browser, share the Balatro window. In Balatro, select Windowed mode.'
-    [void](Read-Host 'Press Enter here when the game is windowed and the share has started')
-    Start-Process -FilePath $browser -ArgumentList @("--user-data-dir=`"$profile`"", "--app=`"$viewer`"", '--no-first-run')
-    $enemyWindow = Find-Window $processName $profile
-    $gameWindow = Find-Window 'Balatro'
-    Add-Type -AssemblyName System.Windows.Forms
-    [void][MatchWindows]::SetProcessDPIAware()
-    $area = [Windows.Forms.Screen]::FromHandle($gameWindow).WorkingArea
-    $gameWidth = [int][Math]::Floor($area.Width * 2 / 3)
-    foreach ($window in $gameWindow, $enemyWindow) { [void][MatchWindows]::ShowWindow($window, 9) }
-    [void][MatchWindows]::MoveWindow($gameWindow, $area.X, $area.Y, $gameWidth, $area.Height, $true)
-    [void][MatchWindows]::MoveWindow($enemyWindow, ($area.X + $gameWidth), $area.Y, ($area.Width - $gameWidth), $area.Height, $true)
 }
 
 $game = Find-Balatro
 $cache = Join-Path $env:LOCALAPPDATA 'BalatroTournament'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 Install-PvP $game $cache
+Install-Duel $cache
 if ($env:BALATRO_MODE -eq '-InstallOnly') { return }
-
-Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public static class MatchWindows {
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title);
-    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
-    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
-}
-'@
-
 if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
-    Write-Host 'Opening Balatro through Steam. Check Steam if it asks about cloud sync.'
-    Start-Process 'steam://run/2379780'
+    if (Get-Process steam -ErrorAction SilentlyContinue) {
+        Start-Process -FilePath (Join-Path $game 'Balatro.exe') -WorkingDirectory $game
+    } else {
+        Start-Process 'steam://run/2379780'
+    }
 }
-[void](Find-Window 'Balatro' -timeout 90)
-Write-Host 'Balatro is open. Check that Multiplayer shows an online status before starting a match.'
-Write-Host 'If it shows Steam Ticket Failed, wait for Steam to reconnect, then use Retry Connection in Balatro.'
-
-if ($env:BALATRO_MODE -ne '-GameOnly') { Start-SideBySide $cache }
