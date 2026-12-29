@@ -109,7 +109,7 @@ function Install-Duel($cache) {
         'Duel\seat.lua', 'Duel\web.lua'
     )
     if (-not (Test-Path -LiteralPath (Join-Path $root 'Duel\Duel.json'))) {
-        $version = '7da98f4462e192c826fd2d4799eb4897f7d3e4dd'
+        $version = '1a2a94a298c4ae041c4c71880682b449fd90bac0'
         $root = Join-Path $cache "Balatro-2-players-mod-$version"
         $missing = $files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }
         if ($missing) {
