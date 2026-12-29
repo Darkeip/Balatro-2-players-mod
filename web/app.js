@@ -31,22 +31,21 @@ function card(c,kind,own) {
   const n=el(interactive?"button":"div","piece");
   const picked=own?(hand?selected.includes(c.id):focus===c.id):c.raised;
   const name=c[lang]||c.en||c.set;
+  n.append(pixelCard(c));
   if(c.suit && suits[c.suit]){
     const suit=suits[c.suit], rank=ranks[c.rank]||c.rank;
-    n.classList.toggle("red",["♥","♦"].includes(suit));
-    n.append(el("span","",rank),el("span","",suit),el("span","big",suit));
     n.setAttribute("aria-label",rank+suit);
     if(c.key!=="c_base"&&name)n.append(el("small","",name));
   }else if(name){
     n.classList.add("item");n.dataset.set=c.set;
-    const glyph={Joker:"✧",Tarot:"☾",Planet:"◉",Booster:"✦",Voucher:"◇",Spectral:"✵"}[c.set]||"◆";
-    n.append(el("i","",glyph),el("span","",name));
+    n.append(el("span","caption-card",name));
   }else{
     n.classList.add("back");n.setAttribute("aria-label",t("Закрытая карта","Face down"));
   }
   n.title=[name,c.edition,c.seal,c.disabled?t("Ослаблена","Debuffed"):""].filter(Boolean).join(" · ");
   if(c.price!=null)n.append(el("strong","","$"+c.price));
   if(c.disabled)n.classList.add("debuff");
+  if(c.edition)n.classList.add("foil");
   if(picked)n.classList.add("picked");
   if(interactive){
     n.type="button";
@@ -131,8 +130,9 @@ function table(root,b,own,opponent){
   if(array(b.hand).length||b.phase==="play")root.append(row(t("Рука","Hand"),b.hand,"hand",own));
   if(own&&b.phase==="play"){
     const empty=selected.length===0;
-    root.append(tools(cmd("play",t("Сыграть","Play hand"),"gold",null,empty),cmd("discard",t("Сбросить","Discard"),"coral",null,empty||b.discards<=0),
-      cmd("rank",t("По рангу","Rank")),cmd("suit",t("По масти","Suit"))));
+    root.append(tools(cmd("play",t("Сыграть","Play hand"),"blue",null,empty),
+      cmd("rank",t("По рангу","Rank")),cmd("suit",t("По масти","Suit")),
+      cmd("discard",t("Сбросить","Discard"),"coral",null,empty||b.discards<=0)));
     if(selected.length===1)root.append(tools(...moveButtons(selected[0])));
   }
 }
@@ -154,7 +154,7 @@ function render(){
   const waiting=["retry","connecting","live"].includes(mode);
   $("entry").hidden=waiting;$("back").hidden=!waiting;
   $("title").textContent=waiting?t("Заходим за стол","Joining the table"):t("Дуэль на двоих","Head to head");
-  $("help").textContent=waiting?t("Оставьте вкладку открытой. Ведущий должен быть в игре. Если связь не появится, попросите новую ссылку.","Keep this tab open and the host in game. If the connection fails, ask for a new link."):t("Попросите ведущего открыть DUEL 1v1 и выбрать «Друг в браузере». Вставьте приглашение сюда.","Ask the host to open DUEL 1v1 and choose Browser guest. Paste the invitation below.");
+  $("help").textContent=waiting?t("Оставьте вкладку открытой. Ведущий должен быть в игре. Если связь не появится, попросите новую ссылку.","Keep this tab open and the host in game. If the connection fails, ask for a new link."):t("Ведущий создаёт ссылку для браузера в меню «Дуэль 1x1». Откройте её или вставьте сюда.","Ask the host to open DUEL 1v1 and choose Browser guest. Open the link or paste it below.");
   $("join").textContent=t("Войти","Join");
   $("back").textContent=t("Другая ссылка","Change link");
   $("code").placeholder=t("Ссылка или код приглашения","Link or invite code");
@@ -190,5 +190,13 @@ $("lang").onclick=e=>{
 };
 $("entry").onsubmit=e=>{e.preventDefault();enter($("code").value)};
 $("back").onclick=()=>{conn?.close();history.replaceState(null,"",location.pathname);mode="idle";render()};
+for(const c of [{rank:"King",suit:"Spades"},{rank:"Ace",suit:"Diamonds"},{set:"Joker",key:"guest"},{rank:"Queen",suit:"Clubs"},{rank:"Ace",suit:"Hearts"}]){
+  $("fan").append(pixelCard(c));
+}
+animateFelt();
 render();
 if(location.hash)enter(location.hash);
+window.addEventListener("hashchange",()=>{
+  conn?.close();snapshot=null;busy=false;selected=[];focus=null;warned=0;mode="idle";render();
+  if(location.hash)enter(location.hash);
+});

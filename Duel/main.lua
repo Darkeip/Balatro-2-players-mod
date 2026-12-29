@@ -33,7 +33,14 @@ end
 function Link:life_controls()
     local lives = PVP.LOBBY.config.starting_lives
     local control = self.host and lives_picker(lives) or line(tr("До  ", "First to  ") .. lives, 0.5, G.C.GOLD)
-    return { n = G.UIT.C, config = { align = "cm", minw = 3.2, padding = 0.06 }, nodes = { control } }
+    local rows = { control }
+    if self.udp and self.host then
+        rows[#rows + 1] = UIBox_button({
+            button = "duel_copy_link", label = { tr("Копировать ссылку", "Copy link") },
+            scale = 0.32, minw = 3.1, minh = 0.49, colour = G.C.BLUE,
+        })
+    end
+    return { n = G.UIT.C, config = { align = "cm", minw = 3.2, padding = 0.06 }, nodes = rows }
 end
 
 G.FUNCS.duel_lives = function(e)
@@ -69,16 +76,16 @@ local function menu()
     }
     if duel.link then
         if duel.invite then
-            button("duel_copy", tr("Копировать код", "Copy invite"), G.C.BLUE)
+            button("duel_copy", duel.link.udp and tr("Копировать ссылку", "Copy link") or tr("Копировать код", "Copy invite"), G.C.BLUE)
         end
         button("duel_cancel", tr("Отменить", "Cancel"), G.C.RED)
     else
         rows[#rows + 1] = lives_picker(duel.lives)
         rows[#rows + 1] = UIBox_button({ button = "duel_browser",
-            label = {tr("Друг в браузере", "Browser guest")}, colour = HEX("008984"),
+            label = {tr("Создать ссылку для браузера", "Browser guest · Create link")}, colour = HEX("008984"),
             minw = 10.1, minh = 0.96, scale = 0.51 })
-        button("duel_host", tr("Создать", "Create"), G.C.GREEN)
-        button("duel_join", tr("Вставить код", "Paste & join"), G.C.BLUE)
+        button("duel_host", tr("Создать (ПК)", "Host (PC)"), G.C.GREEN)
+        button("duel_join", tr("Войти (ПК)", "Join (PC)"), G.C.BLUE)
     end
     rows[#rows + 1] = { n = G.UIT.R, config = { align = "cm", padding = 0.12 }, nodes = buttons }
     rows[#rows + 1] = line(duel.status, 0.36, G.C.UI.TEXT_LIGHT)
@@ -125,9 +132,16 @@ function duel.invite_ready(code)
     G.FUNCS.duel_copy()
 end
 
+G.FUNCS.duel_copy_link = function()
+    if not duel.invite or not duel.link or not duel.link.udp then return end
+    love.system.setClipboardText(duel.invite)
+    play_sound("button")
+end
+
 G.FUNCS.duel_copy = function()
     love.system.setClipboardText(duel.invite)
-    duel.status = tr("Скопировано. Отправьте другу.", "Invite copied. Send it to your friend.")
+    duel.status = duel.link.udp and tr("Ссылка скопирована. Отправьте другу.", "Link copied. Send it to your friend.")
+        or tr("Код скопирован. Отправьте другу.", "Invite copied. Send it to your friend.")
     menu()
 end
 

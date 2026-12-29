@@ -11,6 +11,7 @@
 <script defer src="app.js"></script>
 </head>
 <body>
+<canvas id="felt" aria-hidden="true"></canvas>
 <header>
 <div class="logo"><span>♠</span> DUEL <b>1×1</b></div>
 <div id="status" role="status"></div>
@@ -18,7 +19,7 @@
 </header>
 <main id="start">
 <section class="join">
-<div class="fan" aria-hidden="true"><i>♣</i><i>♦</i><i>♠</i><i>♥</i></div>
+<div id="fan" aria-hidden="true"></div>
 <h1 id="title"></h1>
 <p id="help"></p>
 <form id="entry">
