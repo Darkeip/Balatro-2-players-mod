@@ -4,11 +4,126 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#093934">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1DQr9vnIyqArf5zsv+rp2NlV9X96XzGKfs1QCA/2qqo='; style-src 'sha256-e3XT+caYyVJOWjBeU0naXl9yZpttfQRGe/bAEpWYZxM='; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Duel 1×1</title>
-<link rel="stylesheet" href="style.css">
-<script defer src="transport.js"></script>
-<script defer src="app.js"></script>
+<style>:root{color-scheme:dark;--cream:#fff4d8;--gold:#ffcb59;--mint:#79ebbf;--red:#ff7467;--navy:#0a2226;--line:#ffffff24;font:16px/1.3 "Trebuchet MS",Arial,sans-serif;color:var(--cream);background:#092c2b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 36% 41%,#16594f,transparent 69%),repeating-linear-gradient(118deg,#ffffff02 0 2px,#041a1a08 2px 5px),#082e30}
+[hidden]{display:none!important}
+header,.logo,#lang,.stats,.head,.tools,.row,.info,.fan,form{display:flex;align-items:center}
+header{height:4.6rem;gap:1.5rem;padding:0 clamp(1rem,3vw,4rem);border-bottom:1px solid var(--line);background:#071d21c2}
+.logo{font:bold 1.68rem/1 'Courier New',monospace;letter-spacing:-.065em;gap:.45rem}
+.logo span{color:var(--navy);background:var(--gold);transform:rotate(-12deg);font:1.6rem/1.3 Georgia;text-align:center;width:1.6rem;border-radius:.23rem;margin-right:.3rem;box-shadow:-4px 0 var(--cream)}
+.logo b{color:var(--gold)}
+#status{margin-left:auto;font-size:.92rem;color:#cee0d7}
+#status[data-live=true]{color:var(--mint)}
+#lang{border:1px solid var(--line);border-radius:.58rem;background:#06191d;padding:3px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;font-weight:bold;background:#266056;padding:.72rem 1.1rem;border:0;border-radius:.62rem;box-shadow:0 4px #031d21, inset 0 1px #ffffff35;transition:filter .13s,transform .13s}
+button:enabled:hover{filter:brightness(1.14);transform:translateY(-2px)}
+button:enabled:active{transform:translateY(2px)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #69daff;outline-offset:3px}
+button.gold{background:var(--gold);color:#392612;box-shadow:0 4px #b0691e,inset 0 1px #ffffffe6}
+button.coral{background:#c84945;box-shadow:0 4px #772e33, inset 0 1px #ffffff40}
+button.light{background:#78dfbc;color:#093331}
+#lang button{background:transparent;box-shadow:none;padding:.45rem .65rem;font-size:.88rem;border-radius:.38rem}
+#lang [aria-pressed=true]{background:#cee8dc;color:var(--navy)}
+#start{display:grid;place-items:center;min-height:calc(100svh - 4.6rem);padding:2rem 1rem 9vh;text-align:center}
+.join{max-width:36rem}
+.fan{justify-content:center;padding:2rem 0 3rem}
+.fan i{position:relative;background:#fffae9;color:#102f30;border-radius:.63rem;width:clamp(5rem,10vw,7.1rem);aspect-ratio:.72;display:grid;place-items:center;font:clamp(3rem,7vw,5rem)/1 Georgia;box-shadow:0 5px #c9bda5,0 10px 24px #03192177;outline:1.5px solid #23332d33;outline-offset:-6px;transform:rotate(-23deg) translateY(17%)}
+.fan i:before{content:"A";position:absolute;font:bold 1.3rem/1 Georgia;top:9%;left:12%}
+.fan i+i{margin-left:-1.4rem;transform:rotate(-8deg)}
+.fan i:nth-child(3){transform:rotate(8deg)}
+.fan i:nth-child(4){transform:rotate(23deg) translateY(17%)}
+.fan i:nth-child(even){color:#d9473d}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2.5rem,5vw,4rem);letter-spacing:-.055em;line-height:1.08;text-wrap:balance}
+.join p{font-size:1.12rem;line-height:1.5;color:#d5e5dc;margin:1rem auto 1.65rem;max-width:30rem}
+form{gap:.7rem;justify-content:center;flex-wrap:wrap}
+input{min-width:0;flex:1 1 16rem;padding:.92rem 1rem;border:1px solid #ffffff40;background:#03191d9c;border-radius:.62rem}
+input::placeholder{color:#b7cbc4}
+form button{padding:.92rem 1.6rem}
+#match{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);min-height:calc(100svh - 4.6rem)}
+#you,#them{display:flex;flex-direction:column;gap:1rem;padding:clamp(1rem,2.2vw,2.4rem);min-width:0}
+#them{background:#081c23cc;border-left:2px solid #63cab143;gap:.85rem}
+.head{gap:.75rem;flex-wrap:wrap;justify-content:space-between}
+h2{font-size:clamp(1.25rem,2vw,2rem);letter-spacing:-.035em}
+.life{font:bold 1.35rem monospace;color:var(--red)}
+.stats{gap:.6rem 1.3rem;flex-wrap:wrap;font-size:1rem;color:#d1e2d7}
+.stats b{color:var(--cream);font-size:1.16rem}
+.stats strong{color:var(--gold);font:700 1.4rem monospace}
+.info{padding:1rem 1.1rem;gap:.5rem;justify-content:space-between;flex-wrap:wrap;background:#00191f77;border-radius:.85rem;box-shadow:inset 0 1px 4px #00181a50}
+.info b{font:bold clamp(1.5rem,3vw,2.6rem)/1 monospace;color:var(--mint)}
+.info em{font-style:normal;color:#c2d6ca}
+.caption{color:#aaced0;font-size:.9rem;font-weight:bold;letter-spacing:.04em;margin-bottom:.55rem}
+.row{gap:.45rem;min-height:1.5rem;flex-wrap:wrap}
+.empty{color:#a4beb6}
+.group{display:flex;gap:1.5rem;flex-wrap:wrap}
+.group>section:first-child{flex:2}
+.group>section+section{flex:1}
+.piece{isolation:isolate;position:relative;flex:0 1 6.1rem;min-width:0;max-width:6.1rem;aspect-ratio:.71;border-radius:.45rem;background:#fff8e5;box-shadow:0 3px #c1b395,0 6px 9px #01171b52;color:#11292e;padding:.38rem .46rem;text-align:left;display:flex;flex-direction:column;align-items:flex-start;line-height:1;font:bold clamp(1.15rem,2.1vw,2rem)/.93 Georgia;overflow:hidden}
+.piece.red{color:#c63537}
+.piece .big{position:absolute;font-size:2.1em;bottom:6%;right:8%}
+.piece.picked{transform:translateY(-.9rem)!important;outline:3px solid var(--gold);outline-offset:2px}
+.piece.back{background:repeating-linear-gradient(45deg,#215974 0 5px,#143f57 5px 9px);border:4px solid #e2ddc8}
+.piece.item{flex-basis:6.5rem;max-width:6.5rem;aspect-ratio:.83;font:700 .88rem/1.12 "Trebuchet MS",Arial;text-align:center;align-items:center;justify-content:center;gap:.2rem;overflow-wrap:anywhere;background:linear-gradient(150deg,#f6e9bc,#ffc17d);padding:.3rem}
+.piece.item i{font:1.65rem/1 Georgia}
+.piece.item strong{background:#163733;color:var(--gold);padding:.18rem .48rem;border-radius:.4rem}
+.piece.item[data-set=Planet]{background:#afcdff}
+.piece.item[data-set=Tarot]{background:#dfbafa}
+.piece.item[data-set=Joker]{background:#fff1c9}
+.piece.debuff{opacity:.62;text-decoration:line-through}
+.piece small{font:700 .75rem/1 Arial;max-width:100%;word-break:break-word;z-index:1;color:#703e06}
+.hand{margin-top:auto;padding-top:1.4rem}
+.hand .row{justify-content:center;flex-wrap:nowrap;gap:.48vw}
+.hand .caption{margin-bottom:1.45rem}
+.tools{justify-content:center;gap:.6rem;flex-wrap:wrap;margin-top:.95rem}
+.tools:empty{display:none}
+.tools .gold,.tools .coral{font-size:1.1rem}
+.focus{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;margin:auto;gap:.7rem}
+.focus h2{font-size:clamp(1.6rem,3.5vw,3.2rem);color:var(--gold)}
+.focus p{color:#c4e0d6}
+.focus button{font-size:1.2rem;min-width:10rem}
+#them .piece{font-size:clamp(.9rem,1.45vw,1.5rem);max-width:4.25rem;flex-basis:4.25rem;padding:.3rem}
+#them .piece.item{font-size:.78rem;aspect-ratio:.72;max-width:4.9rem;flex-basis:4.9rem}
+#them .hand .piece+.piece{margin-left:-1vw}
+#them .group{display:block}
+#them .group>section+section{margin-top:1rem}
+#them .stats{gap:.45rem .9rem}
+#them .info b{font-size:1.62rem}
+#notice:not(:empty){position:fixed;bottom:.8rem;left:50%;transform:translateX(-50%);background:#702d32;color:white;padding:.6rem 1rem;border-radius:.6rem;z-index:3}
+@media(max-width:850px){
+#you,#them{padding:.85rem;gap:.7rem}
+header{gap:.55rem;height:4rem}
+.logo{font-size:1.32rem}
+#match{min-height:calc(100svh - 4rem)}
+#them .hand .row{flex-wrap:wrap;justify-content:start}
+#them .hand .piece{flex-basis:24%;margin-left:0!important}
+.piece .big{font-size:1.35em}
+.group{gap:.8rem}
+.piece.item{flex-basis:5rem;font-size:.77rem}
+}
+@media(max-width:620px){
+header{padding:0 .65rem}
+#status{font-size:.8rem;max-width:42%;text-align:right}
+#match{display:flex;flex-direction:column}
+#you{min-height:60svh}
+#them{border-top:2px solid #63cab143;border-left:0}
+#them .hand .piece{flex-basis:15%;margin-left:-4%!important}
+#them .hand .row{justify-content:center;padding-left:.75rem}
+#them .hand{padding:.3rem}
+#them .group{display:flex;gap:.7rem}
+#them .group>section+section{margin:0}
+.hand .piece{font-size:1.07rem;padding:.28rem .2rem;min-height:4.55rem}
+.piece.item{flex-basis:4.65rem}
+.tools button{padding:.6rem .8rem;font-size:.96rem}
+.stats{font-size:.91rem;gap:.38rem .65rem}
+}
+</style>
+
+
 </head>
 <body>
 <header>
@@ -32,4 +147,317 @@
 <section id="you"></section><aside id="them"></aside>
 </main>
 <footer id="notice" role="status"></footer>
-</body></html>
+<script>"use strict";
+// An invite lives in the URL fragment only. The broker sees a derived room
+// identifier and AES-GCM frames, never the input key or a game snapshot.
+const bytes = text => new TextEncoder().encode(text);
+const hex = data => [...new Uint8Array(data)].map(b=>b.toString(16).padStart(2,"0")).join("");
+const random = size => crypto.getRandomValues(new Uint8Array(size));
+const joinBytes = (...values) => {
+  const result = new Uint8Array(values.reduce((n,v)=>n+v.length,0));
+  let p=0;
+  for(const v of values){result.set(v,p);p+=v.length}
+  return result;
+};
+function field(text) {
+  const v=bytes(text);
+  return joinBytes([v.length>>8,v.length&255],v);
+}
+function frame(type,...parts) {
+  const data=joinBytes(...parts), length=[];
+  let n=data.length;
+  do { length.push((n&127)|(n>=128?128:0));n>>=7 } while(n);
+  return joinBytes([type],length,data);
+}
+async function openTable(invitation,onState,onStatus) {
+  const m=invitation.trim().split("#").pop().match(/^W1-([12])-([a-f0-9]{32})$/i);
+  if(!m || !crypto.subtle) throw Error("invite");
+  const secret=Uint8Array.from(m[2].match(/../g),v=>parseInt(v,16));
+  const api=crypto.subtle;
+  const hmac=await api.importKey("raw",secret,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const derive=tag=>api.sign("HMAC",hmac,bytes("duel-web-v1/"+tag));
+  const prefix="balatro-duel/web/"+hex(await derive("topic"))+"/";
+  const outKey=await api.importKey("raw",await derive("input"),"AES-GCM",false,["encrypt"]);
+  const inKey=await api.importKey("raw",await derive("view"),"AES-GCM",false,["decrypt"]);
+  const server=["","wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt"][+m[1]];
+  const client=hex(random(12)), topic=field(prefix+"view");
+  let socket, stopped=false, ready=false, last=0, started=0, status="", pending=null, state=null, statusAt=0;
+  const update=msg=>{if(msg!==status){status=msg;onStatus(msg)}};
+  async function publish(a) {
+    if(!ready)return;
+    const iv=random(12);
+    const encrypted=await api.encrypt({name:"AES-GCM",iv},outKey,bytes(JSON.stringify({...a,client})));
+    if(ready && socket.readyState===1)socket.send(frame(48,field(prefix+"input"),iv,new Uint8Array(encrypted)));
+  }
+  async function receive(b) {
+    if(b.length<topic.length+28 || !topic.every((v,i)=>b[i]===v))return;
+    const iv=b.slice(topic.length,topic.length+12);
+    let msg;
+    try{
+      const data=await api.decrypt({name:"AES-GCM",iv},inKey,b.slice(topic.length+12));
+      msg=JSON.parse(new TextDecoder().decode(data));
+    } catch{return}
+    if(stopped||msg.client!==client||msg.serial<=(state?.serial||0))return;
+    last=Date.now();
+    state=msg;
+    update("live");
+    if(pending && msg.ack>=pending.seq)pending=null;
+    onState(msg,!!pending);
+  }
+  function connect() {
+    if(stopped)return;
+    started=Date.now();
+    update(state?"retry":"connecting");
+    const ws=socket=new WebSocket(server,"mqtt");
+    ws.binaryType="arraybuffer";
+    let buffer=new Uint8Array(0);
+    ws.onopen=()=>{if(socket===ws)ws.send(frame(16,field("MQTT"),[4,2,0,30],field(hex(random(10)))))};
+    ws.onmessage=e=>{
+      if(socket!==ws||stopped)return;
+      buffer=joinBytes(buffer,new Uint8Array(e.data));
+      while(buffer.length>1){
+        let pos=1,size=0,scale=1;
+        while(true){
+          if(pos>=buffer.length)return;
+          const digit=buffer[pos++];
+          size+=(digit&127)*scale;
+          if(size>131072||pos>5){ws.close();return}
+          if(!(digit&128))break;
+          scale*=128;
+        }
+        if(buffer.length<pos+size)return;
+        const type=buffer[0], data=buffer.slice(pos,pos+size);
+        buffer=buffer.slice(pos+size);
+        if(type===32 && data[1]===0)ws.send(frame(130,[0,1],topic,[0]));
+        else if(type===144 && data[2]===0){ready=true;publish({op:"hello"})}
+        else if(type===48)receive(data);
+        else if(type!==208){ws.close();return}
+      }
+    };
+    ws.onclose=()=>{
+      if(socket!==ws)return;
+      ready=false;
+      if(!stopped){update("retry");setTimeout(connect,1200)}
+    };
+  }
+  const timer=setInterval(()=>{
+    const n=Date.now();
+    if(ready){
+      if(n-statusAt>1800){publish({op:"hello"});statusAt=n}
+      if(pending)publish(pending);
+    }
+    if(n-Math.max(last,started)>(ready?12500:6500)){
+      update("retry");
+      const old=socket;
+      ready=false;
+      connect();
+      old?.close();
+    }
+  },750);
+  connect();
+  return {
+    act(op,data={}){
+      if(!state?.me.enabled||pending||!ready||status!=="live"||Date.now()-last>6500)return;
+      pending={...data,phase:state.me.phase,op,rev:state.rev,seq:state.ack+1};
+      publish(pending);
+      onState(state,true);
+    },
+    close(){stopped=true;clearInterval(timer);socket?.close()}
+  };
+}
+
+"use strict";
+const $=id=>document.getElementById(id);
+let lang=localStorage.getItem("duel-lang")||(/^ru/i.test(navigator.language)?"ru":"en");
+let conn, snapshot, busy=false, mode="idle", selected=[], focus, warned=0;
+const t=(ru,en)=>lang==="ru"?ru:en;
+const labels=()=>({
+  idle:t("Гостевое место","Guest seat"),connecting:t("Подключение…","Connecting…"),retry:t("Повторное подключение…","Reconnecting…"),
+  live:t("За столом","Connected"),invalid:t("Проверьте ссылку","Check the invite"),
+  lobby:t("Лобби","Lobby"),select:t("Выбор блайнда","Blind select"),shop:t("Магазин","Shop"),pack:t("Набор","Booster pack"),
+  play:t("Розыгрыш","In play"),reward:t("Награда","Cash out"),over:t("Матч завершён","Game over")
+});
+function el(tag,cls,txt){
+  const n=document.createElement(tag);
+  if(cls)n.className=cls;
+  if(txt!=null)n.textContent=txt;
+  return n;
+}
+function btn(label,handler,cls="",disabled=false) {
+  const b=el("button",cls,label);
+  b.type="button";b.onclick=handler;b.disabled=disabled;
+  return b;
+}
+function cmd(op,label,cls="",id,disabled=false){
+  return btn(label,()=>conn.act(op,{cards:selected,id}),cls,busy||!snapshot.me.enabled||mode!=="live"||disabled);
+}
+const array=x=>Array.isArray(x)?x:[];
+const suits={Hearts:"♥",Clubs:"♣",Diamonds:"♦",Spades:"♠"};
+const ranks={King:"K",Queen:"Q",Jack:"J",Ace:"A"};
+function card(c,kind,own) {
+  const hand=kind==="hand", interactive=own&&c.id&&(hand||kind!=="action"||["shop","pack"].includes(snapshot.me.phase));
+  const n=el(interactive?"button":"div","piece");
+  const picked=own?(hand?selected.includes(c.id):focus===c.id):c.raised;
+  const name=c[lang]||c.en||c.set;
+  if(c.suit && suits[c.suit]){
+    const suit=suits[c.suit], rank=ranks[c.rank]||c.rank;
+    n.classList.toggle("red",["♥","♦"].includes(suit));
+    n.append(el("span","",rank),el("span","",suit),el("span","big",suit));
+    n.setAttribute("aria-label",rank+suit);
+    if(c.key!=="c_base"&&name)n.append(el("small","",name));
+  }else if(name){
+    n.classList.add("item");n.dataset.set=c.set;
+    const glyph={Joker:"✧",Tarot:"☾",Planet:"◉",Booster:"✦",Voucher:"◇",Spectral:"✵"}[c.set]||"◆";
+    n.append(el("i","",glyph),el("span","",name));
+  }else{
+    n.classList.add("back");n.setAttribute("aria-label",t("Закрытая карта","Face down"));
+  }
+  n.title=[name,c.edition,c.seal,c.disabled?t("Ослаблена","Debuffed"):""].filter(Boolean).join(" · ");
+  if(c.price!=null)n.append(el("strong","","$"+c.price));
+  if(c.disabled)n.classList.add("debuff");
+  if(picked)n.classList.add("picked");
+  if(interactive){
+    n.type="button";
+    n.setAttribute("aria-pressed",!!picked);
+    n.onclick=()=>{
+      if(busy)return;
+      if(hand){
+        if(selected.includes(c.id))selected=selected.filter(v=>v!==c.id);
+        else if(selected.length<(snapshot.me.limit||5))selected.push(c.id);
+      }else focus=focus===c.id?null:c.id;
+      renderBoards();
+    };
+  }
+  return n;
+}
+function row(title,list,kind,own){
+  const block=el("section",kind),r=el("div","row");
+  block.append(el("div","caption",title),r);
+  if(!array(list).length)r.append(el("span","empty","—"));
+  for(const c of array(list))r.append(card(c,kind,own));
+  return block;
+}
+function tools(...controls) {const n=el("div","tools");n.append(...controls);return n}
+function table(root,b,own,opponent){
+  root.replaceChildren();
+  const title=own?t("Мой стол","My table"):t("Соперник","Opponent");
+  const goal=snapshot.me.goal||snapshot.me.lives;
+  const points=Math.max(0,goal-(opponent?.lives??goal));
+  const head=el("div","head");
+  head.append(el("h2","",title),el("span","life",t("Очки ","Points ")+points+" / "+goal));
+  root.append(head);
+  if(!b||b.phase==="lobby"){
+    const block=el("div","focus");
+    if(own){
+      block.append(el("h2","",t("Игра до "+goal+" очк.","First to "+goal)),
+        el("p","",b.ready?t("Ожидаем старта ведущего","Waiting for the host to start"):t("У вас общий сид. Руки открыты.","Same seed. Both hands are visible.")),
+        tools(cmd("ready",b.ready?t("Отменить готовность","Unready"):t("Готов","Ready"),"gold")));
+    }else block.append(el("h2","",t("Ведущий","Host")),el("p","",t("Стол появится после старта","Table appears when the match starts")));
+    root.append(block);return;
+  }
+  const stats=el("div","stats");
+  for(const [k,v] of [[t("Анте","Ante"),b.ante],[t("Руки","Hands"),b.hands],[t("Сбросы","Discards"),b.discards],[t("Колода","Deck"),b.deck]]){
+    if(v==null)continue;
+    const span=el("span","",k+" ");span.append(el("b","",v));stats.append(span);
+  }
+  stats.append(el("strong","","$"+b.cash));root.append(stats);
+  const info=el("div","info"), blind=b.pvp?t("Дуэль","Duel"):b[lang]||b.en;
+  info.append(el("span","",["play","select"].includes(b.phase)&&blind?blind:labels()[b.phase]));
+  if(b.phase==="play"||b.phase==="reward"){
+    info.append(el("b","",b.score||"0"));
+    if(b.phase==="play" && Number(b.target)>0)info.append(el("em",""," / "+b.target));
+  }
+  root.append(info);
+  const group=el("div","group");
+  group.append(row(t("Джокеры","Jokers"),b.jokers,"jokers",own),row(t("Расходники","Consumables"),b.items,"items",own));
+  root.append(group);
+  const store=["shop","pack"].includes(b.phase);
+  if(store||array(b.action).length)root.append(row(store?labels()[b.phase]:t("На столе","Played"),b.action,"action",own));
+  if(own){
+    const box=el("div","focus");
+    if(b.phase==="select"){
+      box.append(el("h2","",blind||labels().select),tools(cmd("select",b.pvp?(b.ready?t("Отменить","Unready"):t("Готов","Ready")):t("Выбрать блайнд","Select blind"),"gold")));
+      if(b.skip)box.append(cmd("skip",t("Пропустить","Skip")));
+    }else if(b.phase==="reward")box.append(cmd("cash",t("Забрать награду","Cash out"),"gold"));
+    else if(b.phase==="over")box.append(el("h2","",labels().over));
+    if(box.children.length)root.append(box);
+    const found=kind=>array(b[kind]).find(x=>x.id===focus);
+    const item=focus&&(found("jokers")||found("items")||(store&&found("action")));
+    if(item){
+      const actions=[];
+      if(found("action"))actions.push(cmd(b.phase==="shop"?"buy":"pick",b.phase==="shop"?t("Купить","Buy")+" $"+item.price:t("Выбрать","Pick"),"gold",focus,b.phase==="shop"&&item.price>b.cash));
+      else{
+        if(found("items"))actions.push(cmd("use",t("Использовать","Use"),"light",focus));
+        if(found("jokers"))actions.push(...moveButtons(focus));
+        actions.push(cmd("sell",t("Продать","Sell")+" $"+item.sell,"coral",focus));
+      }
+      root.append(tools(...actions));
+    }
+    if(b.phase==="shop")root.append(tools(cmd("reroll",t("Обновить","Reroll")+" $"+b.reroll),cmd("next",t("Дальше","Next round"),"light")));
+    if(b.phase==="pack")root.append(tools(cmd("pass",t("Пропустить набор","Skip pack"))));
+  }
+  if(array(b.hand).length||b.phase==="play")root.append(row(t("Рука","Hand"),b.hand,"hand",own));
+  if(own&&b.phase==="play"){
+    const empty=selected.length===0;
+    root.append(tools(cmd("play",t("Сыграть","Play hand"),"gold",null,empty),cmd("discard",t("Сбросить","Discard"),"coral",null,empty||b.discards<=0),
+      cmd("rank",t("По рангу","Rank")),cmd("suit",t("По масти","Suit"))));
+    if(selected.length===1)root.append(tools(...moveButtons(selected[0])));
+  }
+}
+function moveButtons(id){
+  return [cmd("left",t("Левее","Move left"),"",id),cmd("right",t("Правее","Move right"),"",id)];
+}
+function renderBoards(){
+  if(!snapshot)return;
+  table($("you"),snapshot.me,true,snapshot.other);
+  table($("them"),snapshot.other,false,snapshot.me);
+}
+function render(){
+  const l=labels();
+  document.documentElement.lang=lang;
+  $("status").textContent=l[mode];
+  $("status").dataset.live=mode==="live";
+  for(const button of $("lang").children)button.setAttribute("aria-pressed",button.dataset.lang===lang);
+  $("start").hidden=!!snapshot;$("match").hidden=!snapshot;
+  const waiting=["retry","connecting","live"].includes(mode);
+  $("entry").hidden=waiting;$("back").hidden=!waiting;
+  $("title").textContent=waiting?t("Заходим за стол","Joining the table"):t("Дуэль на двоих","Head to head");
+  $("help").textContent=waiting?t("Оставьте вкладку открытой. Ведущий должен быть в игре. Если связь не появится, попросите новую ссылку.","Keep this tab open and the host in game. If the connection fails, ask for a new link."):t("Попросите ведущего открыть DUEL 1v1 и выбрать «Друг в браузере». Вставьте приглашение сюда.","Ask the host to open DUEL 1v1 and choose Browser guest. Paste the invitation below.");
+  $("join").textContent=t("Войти","Join");
+  $("back").textContent=t("Другая ссылка","Change link");
+  $("code").placeholder=t("Ссылка или код приглашения","Link or invite code");
+  $("code").setAttribute("aria-label",$("code").placeholder);
+  renderBoards();
+}
+function receive(msg,pending){
+  if(snapshot && (msg.me.phase!==snapshot.me.phase||msg.ack!==snapshot.ack)){
+    selected=[];focus=null;
+  }
+  selected=selected.filter(id=>array(msg.me.hand).some(c=>c.id===id));
+  if(msg.error&&msg.ack>warned){
+    warned=msg.ack;
+    $("notice").textContent=msg.error==="stale"?t("Стол обновился. Повторите ход.","Table updated. Try again."):t("Этот ход сейчас недоступен","That move is unavailable");
+    setTimeout(()=>$("notice").textContent="",2600);
+  }
+  if(snapshot && snapshot.rev===msg.rev && busy===pending && snapshot.ack===msg.ack){
+    snapshot=msg;table($("them"),msg.other,false,msg.me);return;
+  }
+  snapshot=msg;busy=pending;render();
+}
+async function enter(code){
+  if(conn)conn.close();
+  try{conn=await openTable(code,receive,s=>{mode=s;render()})}
+  catch{mode="invalid";render()}
+}
+$("lang").onclick=e=>{
+  if(e.target.dataset.lang){
+    lang=e.target.dataset.lang;
+    localStorage.setItem("duel-lang",lang);
+    render();
+  }
+};
+$("entry").onsubmit=e=>{e.preventDefault();enter($("code").value)};
+$("back").onclick=()=>{conn?.close();history.replaceState(null,"",location.pathname);mode="idle";render()};
+render();
+if(location.hash)enter(location.hash);
+</script></body></html>

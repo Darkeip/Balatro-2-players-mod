@@ -62,8 +62,9 @@ async function openTable(invitation,onState,onStatus) {
     const ws=socket=new WebSocket(server,"mqtt");
     ws.binaryType="arraybuffer";
     let buffer=new Uint8Array(0);
-    ws.onopen=()=>ws.send(frame(16,field("MQTT"),[4,2,0,30],field(hex(random(10)))));
+    ws.onopen=()=>{if(socket===ws)ws.send(frame(16,field("MQTT"),[4,2,0,30],field(hex(random(10)))))};
     ws.onmessage=e=>{
+      if(socket!==ws||stopped)return;
       buffer=joinBytes(buffer,new Uint8Array(e.data));
       while(buffer.length>1){
         let pos=1,size=0,scale=1;
@@ -96,9 +97,12 @@ async function openTable(invitation,onState,onStatus) {
       if(n-statusAt>1800){publish({op:"hello"});statusAt=n}
       if(pending)publish(pending);
     }
-    if(n-Math.max(last,started)>12000){
+    if(n-Math.max(last,started)>(ready?12500:6500)){
       update("retry");
-      socket?.close();
+      const old=socket;
+      ready=false;
+      connect();
+      old?.close();
     }
   },750);
   connect();

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#093934">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Duel 1×1</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="transport.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+<div class="logo"><span>♠</span> DUEL <b>1×1</b></div>
+<div id="status" role="status"></div>
+<div id="lang" role="group" aria-label="Language"><button lang="ru" data-lang="ru">RU</button><button lang="en" data-lang="en">EN</button></div>
+</header>
+<main id="start">
+<section class="join">
+<div class="fan" aria-hidden="true"><i>♣</i><i>♦</i><i>♠</i><i>♥</i></div>
+<h1 id="title"></h1>
+<p id="help"></p>
+<form id="entry">
+<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" id="code" required>
+<button class="gold" id="join"></button>
+</form>
+<button id="back"></button>
+</section>
+</main>
+<main id="match" hidden>
+<section id="you"></section><aside id="them"></aside>
+</main>
+<footer id="notice" role="status"></footer>
+</body></html>
