@@ -175,6 +175,17 @@ $cache = Join-Path $env:LOCALAPPDATA 'BalatroTournament'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 Install-PvP $game $cache
 if ($env:BALATRO_MODE -ne '-InstallOnly') {
-    if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) { Start-Process 'steam://run/2379780' }
+    if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
+        Start-Process 'steam://run/2379780'
+        $deadline = [datetime]::UtcNow.AddSeconds(15)
+        while ([datetime]::UtcNow -lt $deadline -and -not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
+            if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Open Steam and sign in before launching Balatro.' }
+            Write-Host 'Steam is taking longer than expected. Opening the installed game with Steam running.'
+            Start-Process -FilePath (Join-Path $game 'Balatro.exe') -WorkingDirectory $game
+        }
+    }
     if ($env:BALATRO_MODE -ne '-GameOnly') { Start-SideBySide $cache }
 }
