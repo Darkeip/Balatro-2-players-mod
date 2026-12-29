@@ -105,9 +105,16 @@ function Get-StreamKey($secret, $purpose) {
     } finally { $sha.Dispose() }
 }
 
-function Find-Window($processName, $profile = '') {
-    $end = [datetime]::UtcNow.AddSeconds(20)
+function Find-Window($processName, $profile = '', $timeout = 20) {
+    $end = [datetime]::UtcNow.AddSeconds($timeout)
     do {
+        if ($processName -eq 'Balatro') {
+            # Lovely can own the process's reported main window.
+            $window = [MatchWindows]::FindWindow([NullString]::Value, 'Balatro')
+            if ($window -ne [IntPtr]::Zero) { return $window }
+            Start-Sleep -Milliseconds 500
+            continue
+        }
         foreach ($process in Get-Process -Name $processName -ErrorAction SilentlyContinue) {
             if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
             if ($profile) {
@@ -118,6 +125,9 @@ function Find-Window($processName, $profile = '') {
         }
         Start-Sleep -Milliseconds 250
     } while ([datetime]::UtcNow -lt $end)
+    if ($processName -eq 'Balatro') {
+        throw 'Steam did not open the Balatro window. Check Steam for a cloud sync or sign-in prompt, then run Play.cmd again.'
+    }
     throw "Could not find the $processName window."
 }
 
@@ -150,18 +160,9 @@ function Start-SideBySide($cache) {
     Write-Host 'In the browser, share the Balatro window. In Balatro, select Windowed mode.'
     [void](Read-Host 'Press Enter here when the game is windowed and the share has started')
     Start-Process -FilePath $browser -ArgumentList @("--user-data-dir=`"$profile`"", "--app=`"$viewer`"", '--no-first-run')
-    $gameWindow = Find-Window 'Balatro'
     $enemyWindow = Find-Window $processName $profile
+    $gameWindow = Find-Window 'Balatro'
     Add-Type -AssemblyName System.Windows.Forms
-    Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public static class MatchWindows {
-    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
-    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
-}
-'@
     [void][MatchWindows]::SetProcessDPIAware()
     $area = [Windows.Forms.Screen]::FromHandle($gameWindow).WorkingArea
     $gameWidth = [int][Math]::Floor($area.Width * 2 / 3)
@@ -174,18 +175,25 @@ $game = Find-Balatro
 $cache = Join-Path $env:LOCALAPPDATA 'BalatroTournament'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 Install-PvP $game $cache
-if ($env:BALATRO_MODE -ne '-InstallOnly') {
-    if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
-        Start-Process 'steam://run/2379780'
-        $deadline = [datetime]::UtcNow.AddSeconds(15)
-        while ([datetime]::UtcNow -lt $deadline -and -not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
-            Start-Sleep -Milliseconds 500
-        }
-        if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
-            if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Open Steam and sign in before launching Balatro.' }
-            Write-Host 'Steam is taking longer than expected. Opening the installed game with Steam running.'
-            Start-Process -FilePath (Join-Path $game 'Balatro.exe') -WorkingDirectory $game
-        }
-    }
-    if ($env:BALATRO_MODE -ne '-GameOnly') { Start-SideBySide $cache }
+if ($env:BALATRO_MODE -eq '-InstallOnly') { return }
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class MatchWindows {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
 }
+'@
+
+if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
+    Write-Host 'Opening Balatro through Steam. Check Steam if it asks about cloud sync.'
+    Start-Process 'steam://run/2379780'
+}
+[void](Find-Window 'Balatro' -timeout 90)
+Write-Host 'Balatro is open. Check that Multiplayer shows an online status before starting a match.'
+Write-Host 'If it shows Steam Ticket Failed, wait for Steam to reconnect, then use Retry Connection in Balatro.'
+
+if ($env:BALATRO_MODE -ne '-GameOnly') { Start-SideBySide $cache }
