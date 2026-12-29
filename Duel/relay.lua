@@ -1,6 +1,6 @@
 -- MQTT 3.1.1 transport. Only authenticated ciphertext crosses this boundary.
 -- DNS, handshakes and socket waits run outside the game's render thread.
-local commands, events, servers, index, inbox, outbox, client_id, start = ...
+local commands, events, servers, index, inbox, outbox, client_id, start, persistent = ...
 local socket = require("socket")
 local char = string.char
 local MAX_FRAME = 128 * 1024
@@ -50,7 +50,7 @@ local function run(tcp, slot)
     assert(tcp:receive(4) == char(32, 2, 0, 0), "MQTT refused")
     send(130, char(0, 1) .. field(inbox) .. char(0))
     assert(tcp:receive(5) == char(144, 3, 0, 1, 0), "Subscription refused")
-    if not subscribed then events:push({ ready = slot }) end
+    if persistent or not subscribed then events:push({ ready = slot }) end
     subscribed = true
     index = slot
     retry_until = nil
@@ -98,10 +98,25 @@ while true do
     tcp:close()
     if ok then return end
     if commands:peek() == false then return end
-    if subscribed and not retry_until then retry_until = socket.gettime() + 25 end
-    if socket.gettime() >= (retry_until or deadline) or (not subscribed and attempt >= (index and 6 or #servers * 6)) then
+    if persistent then
+        -- The PC link resends unconfirmed events on all live paths. Do not
+        -- deliver stale frames when this socket comes back after a VPN change.
         events:push({ error = tostring(reason) })
-        return
+        while true do
+            local item = commands:pop()
+            if item == false then return end
+            if not item then break end
+        end
+        if subscribed then attempt = 1 end
+        subscribed = false
+        local pause = math.min(5, 0.5 * attempt)
+        if commands:demand(pause) == false then return end
+    else
+        if subscribed and not retry_until then retry_until = socket.gettime() + 25 end
+        if socket.gettime() >= (retry_until or deadline) or (not subscribed and attempt >= (index and 6 or #servers * 6)) then
+            events:push({ error = tostring(reason) })
+            return
+        end
+        socket.sleep(index and 1 or 0.3)
     end
-    socket.sleep(index and 1 or 0.3)
 end

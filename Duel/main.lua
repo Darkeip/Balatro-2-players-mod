@@ -6,6 +6,14 @@ local Link = assert(SMODS.load_file("link.lua", mod.id))(duel)
 assert(SMODS.load_file("board.lua", mod.id))(duel)
 assert(SMODS.load_file("seat.lua", mod.id))(duel)
 local Web = assert(SMODS.load_file("web.lua", mod.id))(duel)
+-- The private code path has its own transport and no public account login.
+local auto_open = false
+for _, value in pairs(arg or {}) do
+    if value == "duelpc" then
+        auto_open = true
+        MPAPI.connect = function() end
+    end
+end
 if duel.seat then
     local ok, warm = pcall(Web.start)
     if ok then duel.warm = warm end
@@ -92,13 +100,17 @@ local function menu()
     else
         rows[#rows + 1] = lives_picker(duel.lives)
         rows[#rows + 1] = duel.mode_row()
-        rows[#rows + 1] = UIBox_button({ button = "duel_browser",
-            label = {tr("Создать ссылку для браузера", "Browser guest · Create link")}, colour = HEX("008984"),
-            minw = 10.1, minh = 0.96, scale = 0.51 })
         button("duel_host", tr("Создать (ПК)", "Host (PC)"), G.C.GREEN)
         button("duel_join", tr("Войти (ПК)", "Join (PC)"), G.C.BLUE)
     end
     rows[#rows + 1] = { n = G.UIT.R, config = { align = "cm", padding = 0.12 }, nodes = buttons }
+    if not duel.link then
+        rows[#rows + 1] = UIBox_button({ button = "duel_browser",
+            label = {tr("Ссылка для браузера", "Browser guest · Create link")}, colour = G.C.UI.BACKGROUND_INACTIVE,
+            minw = 10.1, minh = 0.63, scale = 0.36 })
+    elseif not duel.link.udp then
+        rows[#rows + 1] = line(duel.routes_text or tr("Проверяем связь...", "Checking connections..."), 0.34, G.C.GOLD)
+    end
     rows[#rows + 1] = line(duel.status, 0.36, G.C.UI.TEXT_LIGHT)
     G.FUNCS.overlay_menu({ definition = create_UIBox_generic_options({
         back_func = "duel_back", minw = 10.5,
@@ -108,8 +120,20 @@ local function menu()
 end
 duel.refresh_menu = menu
 
+function duel.route_status(link, count, total)
+    duel.routes_text = tr("Доступно серверов  ", "Servers connected  ") .. count .. "/" .. total
+    if count == 0 then
+        duel.status = tr("Ищем связь. Можно включить VPN.", "Trying all routes. You can switch VPN now.")
+    elseif link.host then
+        duel.status = tr("Код скопирован. Ждём друга.", "Code copied. Waiting for your friend.")
+    else
+        duel.status = tr("Ищем ведущего по коду...", "Looking for the host...")
+    end
+    if duel.overlay == G.OVERLAY_MENU then menu() end
+end
+
 local function initial()
-    duel.status = tr("По ссылке или с двух ПК с модом", "Web link or two modded PCs")
+    duel.status = tr("Для входа скопируйте код друга", "Copy your friend's code before joining")
     menu()
 end
 
@@ -190,7 +214,7 @@ local function begin(create, code)
         return duel.fail("network")
     end
     if not link then return duel.fail("code") end
-    duel.link = link
+    duel.link, duel.routes_text = link, nil
     duel.status = tr("Подключение...", "Connecting...")
     menu()
 end
@@ -253,6 +277,10 @@ end
 local update = Game.update
 function Game:update(dt)
     update(self, dt)
+    if auto_open and PVP.open_duel_lobby and G.STAGE == G.STAGES.MAIN_MENU and G.MAIN_MENU_UI and not G.OVERLAY_MENU then
+        auto_open = false
+        G.FUNCS.duel_open()
+    end
     if duel.seat and not duel.seat.started and PVP.open_duel_lobby and G.STAGE == G.STAGES.MAIN_MENU and G.MAIN_MENU_UI then
         duel.seat.started = true
         love.audio.setVolume(0)
