@@ -1,0 +1,184 @@
+local duel = ...
+local lg = love.graphics
+local split, next_sample, last_full, previous = false, 0, 0, nil
+local quads = {}
+
+function duel.reset_board()
+    next_sample, last_full, previous = 0, 0, nil
+    quads = {}
+end
+
+-- Sprite references are coordinates in each player's own atlas. Never serialize
+-- a Card object, its callbacks, the draw pile, textures or the screen.
+local function sprite(child)
+    if not (child and child.atlas and child.atlas.name and child.sprite_pos) then return end
+    return { child.atlas.name, child.sprite_pos.x, child.sprite_pos.y }
+end
+
+local function cards(area, prices)
+    local result = {}
+    for i, card in ipairs(area and area.cards or {}) do
+        if i > 32 then break end
+        local children = card.children or {}
+        if card.facing == "back" then
+            result[i] = { base = sprite(children.back) }
+        else
+            result[i] = {
+                base = sprite(children.center), face = sprite(children.front),
+                extra = sprite(children.floating_sprite), raised = card.highlighted or nil,
+                price = prices and card.cost or nil, disabled = card.debuff or nil,
+                key = card.config and card.config.center and card.config.center.key,
+            }
+        end
+    end
+    return result
+end
+
+local function snapshot()
+    local game, state, states = G.GAME, G.STATE, G.STATES
+    local round = game.current_round or {}
+    local shop = state == states.SHOP
+    local pack = G.pack_cards and G.pack_cards.cards and #G.pack_cards.cards > 0
+    local phase = shop and "shop" or pack and "pack" or state == states.BLIND_SELECT and "select"
+        or state == states.ROUND_EVAL and "reward" or state == states.GAME_OVER and "over" or "play"
+    local action = cards(shop and G.shop_jokers or pack and G.pack_cards or G.play, shop)
+    if shop then
+        for _, area in ipairs({ G.shop_vouchers, G.shop_booster }) do
+            for _, card in ipairs(cards(area, true)) do action[#action + 1] = card end
+        end
+    end
+    local blind = game.blind and game.blind.config and game.blind.config.blind
+    return {
+        phase = phase, lives = PVP.GAME.lives, cash = game.dollars, ante = game.round_resets.ante,
+        hands = round.hands_left, discards = round.discards_left, score = number_format(game.chips or 0),
+        blind = blind and blind.key, jokers = cards(G.jokers), items = cards(G.consumeables),
+        action = action, hand = cards(G.hand),
+    }
+end
+
+function duel.changed_board(now)
+    if not split or now < next_sample or not G.GAME.round_resets then return end
+    next_sample = now + 0.2
+    local board = snapshot()
+    local encoded = MPAPI.json_encode(board)
+    if encoded == previous and now - last_full < 3 then return end
+    previous, last_full = encoded, now
+    return board
+end
+
+local resize = love.resize
+function love.resize(w, h)
+    resize(split and math.floor(w * 2 / 3) or w, h)
+end
+
+function duel.update_view()
+    local active = duel.link ~= nil and duel.link.lobby ~= nil and G.STAGE == G.STAGES.RUN
+    if split == active then return end
+    split = active
+    if not split then duel.opponent = nil end
+    duel.reset_board()
+    love.resize(lg.getDimensions())
+end
+
+local function layer(info, x, y, w, h)
+    if not info then return end
+    local atlas = G.ASSET_ATLAS[info[1]]
+    if not atlas or not atlas.image or not atlas.px or not atlas.py then return end
+    local key = table.concat(info, ":")
+    local quad = quads[key]
+    if not quad then
+        quad = lg.newQuad(info[2] * atlas.px, info[3] * atlas.py, atlas.px, atlas.py, atlas.image:getDimensions())
+        quads[key] = quad
+    end
+    lg.draw(atlas.image, quad, x, y, 0, w / atlas.px, h / atlas.py)
+end
+
+local function label(value, x, y, width, size, colour, align)
+    local font = G.LANG.font.FONT
+    local str = tostring(value or "-")
+    local scale = math.min(size / font:getHeight(), width / math.max(1, font:getWidth(str)))
+    lg.setColor(colour or G.C.WHITE)
+    lg.printf(str, font, x, y, width / scale, align or "left", 0, scale)
+end
+
+local function row(title, list, top, height)
+    label(title, 22, top, 356, 20, G.C.UI.TEXT_INACTIVE)
+    local n = #list
+    if n == 0 then
+        label("-", 22, top + 30, 356, 25)
+        return
+    end
+    local width = math.min((height - 45) * 0.74, 356 / (1 + (n - 1) * 0.58), 76)
+    local step = math.min(width + 7, (356 - width) / math.max(1, n - 1))
+    for i, card in ipairs(list) do
+        local x, y = 22 + (i - 1) * step, top + (card.raised and 20 or 31)
+        local h = width * 1.34
+        lg.setColor(0.08, 0.14, 0.16, 1)
+        lg.rectangle("fill", x, y + 3, width, h, 5)
+        lg.setColor(1, 1, 1, 1)
+        layer(card.base, x, y, width, h)
+        layer(card.face, x, y, width, h)
+        layer(card.extra, x, y, width, h)
+        if card.disabled then
+            lg.setColor(G.C.RED)
+            lg.line(x, y, x + width, y + h)
+        end
+        if card.price then label("$" .. card.price, x, y + h, width, 16, G.C.GOLD, "center") end
+    end
+end
+
+local function draw_panel(w, h)
+    local ru = G.SETTINGS.language == "ru"
+    local board = duel.opponent
+    local scale = math.min(w / 400, h / 670)
+    lg.setColor(0.08, 0.16, 0.18, 1)
+    lg.rectangle("fill", 0, 0, w, h)
+    lg.setColor(0.07, 0.67, 0.6, 1)
+    lg.rectangle("fill", 0, 0, 3, h)
+    lg.translate((w - 400 * scale) / 2, (h - 670 * scale) / 2)
+    lg.scale(scale)
+    label(ru and "СОПЕРНИК" or "OPPONENT", 22, 9, 240, 29)
+    if not board then
+        label(ru and "Ожидание..." or "Waiting...", 22, 60, 356, 22)
+        return
+    end
+    label((ru and "Жизни " or "Lives ") .. tostring(board.lives), 260, 10, 118, 26, G.C.RED, "right")
+    local names = ru and { shop = "Магазин", pack = "Набор", select = "Выбор блайнда", reward = "Награда", over = "Итог" }
+        or { shop = "Shop", pack = "Booster", select = "Blind select", reward = "Cash out", over = "Game over" }
+    local blind = G.P_BLINDS[board.blind]
+    local phase = names[board.phase] or (blind and localize({ type = "name_text", set = "Blind", key = board.blind })) or "PvP"
+    label(phase, 22, 51, 237, 22)
+    label((ru and "Анте " or "Ante ") .. tostring(board.ante), 260, 51, 118, 22, G.C.GOLD, "right")
+    lg.setColor(0.05, 0.10, 0.12, 1)
+    lg.rectangle("fill", 18, 82, 364, 76, 10)
+    label(board.score, 27, 86, 346, 36, G.C.WHITE, "center")
+    label((ru and "Руки " or "Hands ") .. tostring(board.hands or 0), 30, 129, 110, 20, G.C.BLUE)
+    label((ru and "Сбросы " or "Discards ") .. tostring(board.discards or 0), 144, 129, 134, 20, G.C.RED)
+    label("$" .. tostring(board.cash or 0), 278, 129, 91, 20, G.C.GOLD, "right")
+    row(ru and "Джокеры" or "Jokers", board.jokers, 173, 138)
+    row(ru and "Расходники" or "Consumables", board.items, 311, 104)
+    row((board.phase == "shop" or board.phase == "pack") and phase or (ru and "На столе" or "Played"), board.action, 415, 126)
+    row(ru and "Рука" or "Hand", board.hand, 541, 124)
+    if love.timer.getTime() - duel.link.last_peer > 7 then
+        label(ru and "Связь прервана" or "Reconnecting...", 185, 640, 195, 18, G.C.GOLD, "right")
+    end
+end
+
+local draw = Game.draw
+function Game:draw()
+    draw(self)
+    if not split then return end
+    local w, h = lg.getDimensions()
+    local x = math.floor(w * 2 / 3)
+    lg.push("all")
+    lg.origin()
+    lg.setShader()
+    lg.setScissor(x, 0, w - x, h)
+    lg.translate(x, 0)
+    local ok, err = pcall(draw_panel, w - x, h)
+    lg.pop()
+    if not ok and not duel.draw_error then
+        duel.draw_error = true
+        sendWarnMessage(tostring(err), "Duel")
+    end
+end

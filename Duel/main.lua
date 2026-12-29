@@ -1,0 +1,200 @@
+local mod = SMODS.current_mod
+local duel = { lives = 4, status = "" }
+mod.duel = duel
+duel.worker = assert(SMODS.NFS.read(mod.path .. "relay.lua"))
+local Link = assert(SMODS.load_file("link.lua", mod.id))(duel)
+assert(SMODS.load_file("board.lua", mod.id))(duel)
+
+local function tr(ru, en)
+    return G.SETTINGS.language == "ru" and ru or en
+end
+
+local function line(text, size, color)
+    return { n = G.UIT.R, config = { align = "cm", padding = 0.06 }, nodes = {
+        { n = G.UIT.T, config = { text = text, scale = size, colour = color or G.C.WHITE, shadow = true } },
+    } }
+end
+
+local function lives_picker(count)
+    local values = {}
+    for i = 1, 16 do values[i] = tostring(i) end
+    return create_option_cycle({
+        label = tr("Жизни", "Lives"), options = values, current_option = count,
+        colour = G.C.RED, w = 2.7, scale = 0.5, opt_callback = "duel_lives",
+    })
+end
+
+function Link:life_controls()
+    local lives = PVP.LOBBY.config.starting_lives
+    local control = self.host and lives_picker(lives) or line(tr("Жизни  ", "Lives  ") .. lives, 0.5, G.C.GOLD)
+    return { n = G.UIT.C, config = { align = "cm", minw = 3.2, padding = 0.06 }, nodes = { control } }
+end
+
+G.FUNCS.duel_lives = function(e)
+    local lobby = MPAPI.get_current_lobby()
+    if lobby and (not lobby.duel or not lobby.is_host) then return end
+    duel.lives = e.to_key
+    if lobby then
+        PVP.LOBBY.setting_choices.starting_lives = duel.lives
+        PVP.resolve_current_lobby_settings()
+        lobby:set_metadata(PVP.pvp_lobby_metadata(PVP._pvp_gamemode))
+    end
+end
+
+local function stop()
+    if duel.link then duel.link:close() end
+    duel.link, duel.opponent, duel.invite = nil, nil, nil
+    duel.reset_board()
+end
+
+local function menu()
+    local buttons = {}
+    local function button(key, label, colour)
+        buttons[#buttons + 1] = UIBox_button({
+            button = key, label = { label }, colour = colour, minw = 4.9,
+            minh = 0.9, scale = 0.46, col = true,
+        })
+    end
+    local rows = {
+        line(tr("ДУЭЛЬ 1x1", "DUEL 1v1"), 0.82, G.C.GOLD),
+        line(tr("Общий сид  /  Открытые руки", "Shared seed  /  Open hands"), 0.4),
+    }
+    if duel.link then
+        if duel.invite then
+            button("duel_copy", tr("Копировать код", "Copy invite"), G.C.BLUE)
+        end
+        button("duel_cancel", tr("Отменить", "Cancel"), G.C.RED)
+    else
+        rows[#rows + 1] = lives_picker(duel.lives)
+        button("duel_host", tr("Создать", "Create"), G.C.GREEN)
+        button("duel_join", tr("Вставить код", "Paste & join"), G.C.BLUE)
+    end
+    rows[#rows + 1] = { n = G.UIT.R, config = { align = "cm", padding = 0.12 }, nodes = buttons }
+    rows[#rows + 1] = line(duel.status, 0.36, G.C.UI.TEXT_LIGHT)
+    G.FUNCS.overlay_menu({ definition = create_UIBox_generic_options({
+        back_func = "duel_back", minw = 10.5,
+        contents = { { n = G.UIT.C, config = { align = "cm", padding = 0.12 }, nodes = rows } },
+    }) })
+    duel.overlay = G.OVERLAY_MENU
+end
+
+local function initial()
+    duel.status = tr("Другу нужен тот же мод «Дуэль».", "Both players need the Duel mod.")
+    menu()
+end
+
+G.FUNCS.duel_open = function()
+    local lobby = MPAPI.get_current_lobby()
+    if lobby and lobby.duel then
+        MPAPI._internal.activate_mod(PVP.id)
+    elseif lobby or MPAPI.get_busy_mod() then
+        PVP.UI.UTILS.overlay_message(tr("Сначала выйдите из лобби или очереди.", "Leave your lobby or queue first."))
+    else
+        initial()
+    end
+end
+
+G.FUNCS.duel_back = function()
+    stop()
+    duel.overlay = nil
+    G.FUNCS.exit_overlay_menu()
+end
+
+G.FUNCS.duel_cancel = function()
+    stop()
+    initial()
+end
+
+function duel.invite_ready(code)
+    duel.invite = code
+    G.FUNCS.duel_copy()
+end
+
+G.FUNCS.duel_copy = function()
+    love.system.setClipboardText(duel.invite)
+    duel.status = tr("Код скопирован. Отправьте его другу.", "Invite copied. Send it to your friend.")
+    menu()
+end
+
+function duel.fail(reason)
+    local lobby = duel.link and duel.link.lobby
+    stop()
+    local errors = {
+        network = tr("Нет связи с сервером. Попробуйте ещё раз.", "Relay unavailable. Please retry."),
+        timeout = tr("Игрок не отвечает. Создайте новую дуэль.", "Peer timed out. Create a new duel."),
+        left = tr("Соперник вышел из дуэли.", "Your opponent left the duel."),
+        code = tr("Скопируйте приглашение из дуэли друга.", "Copy your friend's Duel invite first."),
+    }
+    duel.status = errors[reason] or errors.network
+    if lobby then
+        lobby:leave()
+        if G.STAGE == G.STAGES.RUN then MPAPI.exit_to_menu() end
+        G.E_MANAGER:add_event(Event({ trigger = "after", delay = 0.6, no_delete = true,
+            func = function() PVP.UI.UTILS.overlay_message(duel.status) return true end }))
+    else
+        menu()
+    end
+end
+
+local function begin(create, code)
+    if duel.link then return end
+    local ok, link = pcall(create, code)
+    if not ok then
+        sendWarnMessage(tostring(link), "Duel")
+        return duel.fail("network")
+    end
+    if not link then return duel.fail("code") end
+    duel.link = link
+    duel.status = tr("Подключение...", "Connecting...")
+    menu()
+end
+
+G.FUNCS.duel_host = function() begin(Link.create) end
+G.FUNCS.duel_join = function()
+    begin(Link.join, (love.system.getClipboardText() or ""):gsub("%s+", ""))
+end
+
+function duel.connected(link)
+    duel.overlay = nil
+    G.FUNCS.exit_overlay_menu()
+    PVP.open_duel_lobby(link, duel.lives)
+end
+
+function duel.deliver(lobby, event)
+    PVP.receive_duel_event(lobby, event)
+end
+
+MPAPI.on_lobby_gone(PVP.id, function(lobby)
+    if lobby.duel and duel.link == lobby.duel then stop() end
+end)
+
+local original_menu = create_UIBox_main_menu_buttons
+function create_UIBox_main_menu_buttons(...)
+    local root = original_menu(...)
+    local column = root.nodes[1].nodes
+    table.insert(column, 1, {
+        n = G.UIT.R, config = { align = "cm", padding = 0.13 },
+        nodes = { UIBox_button({
+            id = "duel_open", button = "duel_open", colour = HEX("008984"), minw = 4.8,
+            minh = 0.86, label = { tr("ДУЭЛЬ 1x1", "DUEL 1v1") }, scale = 0.57,
+        }) },
+    })
+    return root
+end
+
+local update = Game.update
+function Game:update(dt)
+    update(self, dt)
+    if duel.link then
+        if not duel.link.lobby and G.OVERLAY_MENU ~= duel.overlay then
+            stop()
+        else
+            local ok, reason = pcall(duel.link.update, duel.link)
+            if not ok then
+                sendWarnMessage(tostring(reason), "Duel")
+                duel.fail("network")
+            end
+        end
+    end
+    duel.update_view()
+end

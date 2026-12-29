@@ -1,0 +1,12 @@
+{
+  "id": "BalatroDuel",
+  "name": "Duel 1v1",
+  "display_name": "Duel 1v1",
+  "author": ["Darkeip"],
+  "description": "Private two-player matches with a live opponent board. Open Duel from the main menu.",
+  "prefix": "bduel",
+  "main_file": "main.lua",
+  "priority": 200,
+  "version": "1.0.0",
+  "dependencies": ["MultiplayerPvP (>=1.0.9)", "MultiplayerAPI (>=1.0.9)"]
+}

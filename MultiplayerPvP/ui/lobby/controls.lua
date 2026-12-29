@@ -1,4 +1,9 @@
 local function code_panel()
+	-- Darkeip fork, 2026-12-29. Invitations belong to the separate Duel menu.
+	local lobby = PVP.lobby.ref
+	if lobby and lobby.duel then
+		return lobby.duel:life_controls()
+	end
 	local b = PVP.lobby.buttons
 	return {
 		n = G.UIT.C,
