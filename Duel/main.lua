@@ -4,6 +4,12 @@ mod.duel = duel
 duel.worker = assert(SMODS.NFS.read(mod.path .. "relay.lua"))
 local Link = assert(SMODS.load_file("link.lua", mod.id))(duel)
 assert(SMODS.load_file("board.lua", mod.id))(duel)
+assert(SMODS.load_file("seat.lua", mod.id))(duel)
+local Web = assert(SMODS.load_file("web.lua", mod.id))(duel)
+if duel.seat then
+    local ok, warm = pcall(Web.start)
+    if ok then duel.warm = warm end
+end
 
 local function tr(ru, en)
     return G.SETTINGS.language == "ru" and ru or en
@@ -19,14 +25,14 @@ local function lives_picker(count)
     local values = {}
     for i = 1, 16 do values[i] = tostring(i) end
     return create_option_cycle({
-        label = tr("Жизни", "Lives"), options = values, current_option = count,
+        label = tr("Очков до победы", "Points to win"), options = values, current_option = count,
         colour = G.C.RED, w = 2.7, scale = 0.5, opt_callback = "duel_lives",
     })
 end
 
 function Link:life_controls()
     local lives = PVP.LOBBY.config.starting_lives
-    local control = self.host and lives_picker(lives) or line(tr("Жизни  ", "Lives  ") .. lives, 0.5, G.C.GOLD)
+    local control = self.host and lives_picker(lives) or line(tr("До  ", "First to  ") .. lives, 0.5, G.C.GOLD)
     return { n = G.UIT.C, config = { align = "cm", minw = 3.2, padding = 0.06 }, nodes = { control } }
 end
 
@@ -42,6 +48,8 @@ G.FUNCS.duel_lives = function(e)
 end
 
 local function stop()
+    if duel.web then duel.web:close() duel.web = nil end
+    if duel.seat then love.event.quit() end
     if duel.link then duel.link:close() end
     duel.link, duel.opponent, duel.invite = nil, nil, nil
     duel.reset_board()
@@ -66,6 +74,9 @@ local function menu()
         button("duel_cancel", tr("Отменить", "Cancel"), G.C.RED)
     else
         rows[#rows + 1] = lives_picker(duel.lives)
+        rows[#rows + 1] = UIBox_button({ button = "duel_browser",
+            label = {tr("Друг в браузере", "Browser guest")}, colour = HEX("008984"),
+            minw = 10.1, minh = 0.96, scale = 0.51 })
         button("duel_host", tr("Создать", "Create"), G.C.GREEN)
         button("duel_join", tr("Вставить код", "Paste & join"), G.C.BLUE)
     end
@@ -79,7 +90,7 @@ local function menu()
 end
 
 local function initial()
-    duel.status = tr("Другу нужен тот же мод «Дуэль».", "Both players need the Duel mod.")
+    duel.status = tr("По ссылке или с двух ПК с модом", "Web link or two modded PCs")
     menu()
 end
 
@@ -95,13 +106,17 @@ G.FUNCS.duel_open = function()
 end
 
 G.FUNCS.duel_back = function()
+    local lobby = duel.link and duel.link.lobby
     stop()
+    if lobby then lobby:leave() end
     duel.overlay = nil
     G.FUNCS.exit_overlay_menu()
 end
 
 G.FUNCS.duel_cancel = function()
+    local lobby = duel.link and duel.link.lobby
     stop()
+    if lobby then lobby:leave() end
     initial()
 end
 
@@ -112,7 +127,7 @@ end
 
 G.FUNCS.duel_copy = function()
     love.system.setClipboardText(duel.invite)
-    duel.status = tr("Код скопирован. Отправьте его другу.", "Invite copied. Send it to your friend.")
+    duel.status = tr("Скопировано. Отправьте другу.", "Invite copied. Send it to your friend.")
     menu()
 end
 
@@ -150,6 +165,13 @@ local function begin(create, code)
 end
 
 G.FUNCS.duel_host = function() begin(Link.create) end
+G.FUNCS.duel_browser = function()
+    begin(Link.web_host)
+    if duel.link then
+        duel.status = tr("Запускаем второе окно игры...", "Starting the guest game window...")
+        menu()
+    end
+end
 G.FUNCS.duel_join = function()
     begin(Link.join, (love.system.getClipboardText() or ""):gsub("%s+", ""))
 end
@@ -158,9 +180,26 @@ function duel.connected(link)
     duel.overlay = nil
     G.FUNCS.exit_overlay_menu()
     PVP.open_duel_lobby(link, duel.lives)
+    if link.udp and link.host then
+        duel.status = tr("Готовим ссылку...", "Preparing link...")
+        menu()
+    elseif duel.seat then
+        duel.web = duel.warm or Web.start()
+        duel.warm = nil
+    end
 end
 
 function duel.deliver(lobby, event)
+    if lobby.duel.udp and lobby.is_host then
+        if event.kind == "browser_invite" then
+            duel.invite_ready(event.url)
+            return
+        elseif event.kind == "browser_connected" then
+            if duel.overlay and duel.overlay == G.OVERLAY_MENU then G.FUNCS.exit_overlay_menu() end
+            duel.overlay = nil
+            return
+        end
+    end
     PVP.receive_duel_event(lobby, event)
 end
 
@@ -185,6 +224,13 @@ end
 local update = Game.update
 function Game:update(dt)
     update(self, dt)
+    if duel.seat and not duel.seat.started and PVP.open_duel_lobby and G.STAGE == G.STAGES.MAIN_MENU and G.MAIN_MENU_UI then
+        duel.seat.started = true
+        love.audio.setVolume(0)
+        love.window.setTitle("Duel - Browser guest")
+        G.F_NO_SAVING = true
+        begin(Link.web_guest)
+    end
     if duel.link then
         if not duel.link.lobby and G.OVERLAY_MENU ~= duel.overlay then
             stop()
@@ -193,6 +239,13 @@ function Game:update(dt)
             if not ok then
                 sendWarnMessage(tostring(reason), "Duel")
                 duel.fail("network")
+            end
+            if duel.web then
+                local success, err = pcall(duel.web.update, duel.web)
+                if not success then
+                    sendWarnMessage(tostring(err), "Duel")
+                    duel.fail("network")
+                end
             end
         end
     end

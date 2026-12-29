@@ -242,12 +242,26 @@ function Game:update_new_round(dt)
 		local practice = PVP.is_practice_mode()
 		-- Prevent player from losing
 		if to_big(G.GAME.chips) < to_big(G.GAME.blind.chips) and not PVP.is_pvp_boss() then
-			G.GAME.blind.chips = -1
-			if practice then
-				-- Just score as much as you can -- no life, no fail, ever.
-			else
+			local lobby = MPAPI.get_current_lobby()
+			if lobby and lobby.duel then
+				-- Duel only. Resume the unfinished blind without clearing chips,
+				-- discards, deck, effects or hand history. No shop or blind reward.
+				local round = G.GAME.current_round
+				if #G.deck.cards > 0 then
+					PVP.duel_miss(lobby, 1)
+					if PVP.GAME.result_handled then return end
+					round.hands_left = math.max(1, G.GAME.round_resets.hands)
+					G.STATE, G.STATE_COMPLETE = G.STATES.DRAW_TO_HAND, false
+					return
+				end
+				PVP.duel_miss(lobby, 2)
+				if PVP.GAME.result_handled then return end
+				G.GAME.blind.dollars, round.hands_left = 0, 0
+				PVP.ACTIONS.blind_result(false)
+			elseif not practice then
 				PVP.ACTIONS.fail_round(G.GAME.current_round.hands_played)
 			end
+			G.GAME.blind.chips = -1
 		elseif not practice and not PVP.is_pvp_boss() then
 			PVP.ACTIONS.blind_result(true)
 		end
@@ -274,6 +288,11 @@ end
 
 local update_selecting_hand_ref = Game.update_selecting_hand
 function Game:update_selecting_hand(dt)
+	local lobby = MPAPI.get_current_lobby()
+	if lobby and lobby.duel and not PVP.is_pvp_boss() and #G.deck.cards == 0 and #G.play.cards == 0 then
+		G.STATE, G.STATE_COMPLETE = G.STATES.NEW_ROUND, false
+		return
+	end
 	-- Out of cards with hands left. On a PvP blind this always counts as playing the
 	-- last hand (even with extra hands, e.g. Burglar, or before any hand was played),
 	-- so the referee gets 0 hands left instead of the player leaving through end_round.
@@ -433,7 +452,15 @@ function PVP.UI.apply_lives_hud()
 	local scale = 0.4
 	local hud_ante = G.HUD:get_UIE_by_ID("hud_ante")
 	if not hud_ante then return end
-	hud_ante.children[1].children[1].config.text = localize("k_lives")
+	local lobby = MPAPI.get_current_lobby()
+	local points = lobby and lobby.duel
+	local goal = PVP.LOBBY.config.starting_lives
+	local score = points and setmetatable({}, { __index = function(_, side)
+		local left = side == "us" and hud_opponent_lives.lives or PVP.GAME.lives
+		return math.max(0, goal - (tonumber(left) or goal))
+	end })
+	hud_ante.children[1].children[1].config.text = points and
+		((G.SETTINGS.language == "ru" and "До " or "To ") .. goal) or localize("k_lives")
 
 	-- Set lives number
     local lives_container = hud_ante.children[2].children[1]
@@ -452,8 +479,8 @@ function PVP.UI.apply_lives_hud()
                         {
                             n = G.UIT.T,
                             config = {
-                                ref_table = PVP.GAME,
-                                ref_value = "lives",
+                                ref_table = score or PVP.GAME,
+                                ref_value = points and "us" or "lives",
                                 scale = 2 * scale * 0.8,
                                 colour = G.C.IMPORTANT,
                                 shadow = true,
@@ -474,8 +501,8 @@ function PVP.UI.apply_lives_hud()
                         {
                             n = G.UIT.T,
                             config = {
-                                ref_table = hud_opponent_lives,
-                                ref_value = "lives",
+                                ref_table = score or hud_opponent_lives,
+                                ref_value = points and "them" or "lives",
                                 scale = 2 * scale * 0.8,
                                 colour = G.C.RED,
                                 shadow = true,
@@ -515,6 +542,8 @@ end
 -- on a non-PvP blind it fails the round. A PvP blind already finished through
 -- update_selecting_hand's out-of-cards check, with a score of 0.
 function PVP.handle_deck_out()
+	local lobby = MPAPI.get_current_lobby()
+	if lobby and lobby.duel then return end
 	if PVP.is_mp_or_practice() and not PVP.is_pvp_boss() then
 		if
 			G.GAME.current_round.hands_played == 0

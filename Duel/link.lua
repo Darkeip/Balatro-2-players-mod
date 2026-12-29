@@ -9,7 +9,7 @@ local function hex(bytes)
     return love.data.encode("string", "hex", bytes)
 end
 
-local function open(host, secret, slot)
+local function open(host, secret, slot, port)
     local self = setmetatable({
         host = host, secret = secret, slot = slot, sent = 0, received = 0,
         pending = {}, last_send = 0, last_peer = love.timer.getTime(),
@@ -23,9 +23,28 @@ local function open(host, secret, slot)
     local theirs = host and "guest" or "host"
     self.out_key, self.in_key = derive(mine), derive(theirs)
     self.client = hex(assert(crypto.random_bytes(10)))
+    if port then
+        local udp = assert(require("socket").udp())
+        assert(udp:setsockname("127.0.0.1", 0))
+        udp:settimeout(0)
+        self.udp, self.port, self.online = udp, port ~= 0 and port or nil, true
+        return self
+    end
     self.worker = love.thread.newThread(love.filesystem.newFileData(duel.worker, "duel-relay.lua"))
     self.worker:start(self.tx, self.rx, servers, slot, prefix .. mine, prefix .. theirs, self.client, first)
     return self
+end
+
+function Link.web_host()
+    local secret = assert(crypto.random_bytes(16))
+    local link = open(true, secret, nil, 0)
+    local _, port = link.udp:getsockname()
+    duel.launch_seat(port, hex(secret))
+    return link
+end
+
+function Link.web_guest()
+    return open(false, love.data.decode("string", "hex", duel.seat.code), nil, duel.seat.port)
 end
 
 function Link.create()
@@ -56,12 +75,17 @@ function Link:publish(kind, board)
     local nonce = assert(crypto.random_bytes(12))
     local wire = assert(crypto.aes256gcm_encrypt(self.out_key, nonce, MPAPI.json_encode(packet)))
     if #wire > 110000 or self.tx:getCount() > 48 then error("Relay backlog") end
-    self.tx:push(nonce .. wire)
+    if self.udp then
+        assert(#wire < 65000, "Local packet too large")
+        if self.port then self.udp:sendto(nonce .. wire, "127.0.0.1", self.port) end
+    else
+        self.tx:push(nonce .. wire)
+    end
     self.last_send = love.timer.getTime()
     self.dirty = false
 end
 
-function Link:receive(wire)
+function Link:receive(wire, port)
     if #wire < 28 then return end
     local clear = crypto.aes256gcm_decrypt(self.in_key, wire:sub(1, 12), wire:sub(13))
     if not clear then return end
@@ -71,6 +95,7 @@ function Link:receive(wire)
     if data.peer ~= self.client and not (self.host and data.kind == "join") then return end
 
     if self.host and data.kind == "join" then
+        if self.udp then self.port = port end
         self.peer = data.client
         self:publish("welcome")
         return
@@ -104,6 +129,14 @@ end
 
 function Link:update()
     local now = love.timer.getTime()
+    if self.udp then
+        for _ = 1, 24 do
+            local wire, ip, port = self.udp:receivefrom(65535)
+            if not wire then break end
+            if ip == "127.0.0.1" and (not self.port or self.port == port) then self:receive(wire, port) end
+            if self.closed then return end
+        end
+    end
     for _ = 1, 24 do
         local message = self.rx:pop()
         if not message then break end
@@ -121,7 +154,7 @@ function Link:update()
         end
         if self.closed then return end
     end
-    if self.worker:getError() then error(self.worker:getError()) end
+    if self.worker and self.worker:getError() then error(self.worker:getError()) end
     if not self.online then return end
     if not self.lobby then
         if not self.host and now - self.last_send > 1 then self:publish("join") end
@@ -139,6 +172,7 @@ function Link:close()
     if self.closed then return end
     if self.online and self.peer then pcall(self.publish, self, "leave") end
     self.closed = true
+    if self.udp then self.udp:close() end
     self.tx:push(false)
 end
 return Link

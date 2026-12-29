@@ -28,8 +28,31 @@ MPAPI._internal.dispatch_local_action = function(instance, target)
     lobby.duel.loopback = nil
 end
 
+-- A point is one of the other player's remaining lives. Use the referee's
+-- unguarded loss path so a second miss on the SAME blind counts, and reaching
+-- the target settles the match immediately without waiting for a tie-break.
+local function award_against(id, penalty)
+    for _ = 1, penalty do
+        local player = PVP.REF.players[id]
+        if not player or player.lives <= 0 then return end
+        PVP.referee_on_fail_timer(id)
+    end
+end
+
+function PVP.duel_miss(lobby, penalty)
+    if lobby.is_host then
+        award_against(lobby.player_id, penalty)
+    else
+        lobby.duel:send({kind="miss", cost=penalty})
+    end
+end
+
 function PVP.receive_duel_event(lobby, event)
     if lobby ~= MPAPI.get_current_lobby() or lobby._destroyed then return end
+    if event.kind == "miss" and lobby.is_host and (event.cost == 1 or event.cost == 2) then
+        award_against("guest", event.cost)
+        return
+    end
     if event.kind == "settings" then
         if lobby.is_host then return end
         for key, value in pairs(event.values) do

@@ -218,6 +218,16 @@ local NEMESIS_LAYOUT_PLACERS = {
 -- Called from set_screen_positions, and again when the setting changes. All placement of the Nemesis
 -- cards goes through here.
 function PVP.place_nemesis_slots()
+	-- Duel draws the rival in the side panel. Keep the actual CardAreas
+	-- registered for calculations, but out of sight and out of hit testing.
+	local lobby = MPAPI.get_current_lobby()
+	if lobby and lobby.duel then
+		for _, area in pairs({ PVP.nemesis_jokers, PVP.nemesis_consumeables }) do
+			area.states.visible = false
+			place_area(area, -100, -100)
+		end
+		return
+	end
 	if PVP.run_nemesis_layout == PVP.NEMESIS_LAYOUT.CLASSIC then return place_classic_layout() end
 	-- A switch to Classic mid-run has no area built for it, so it shows as Standard until the next run.
 	local layout = PVP.get_nemesis_layout()

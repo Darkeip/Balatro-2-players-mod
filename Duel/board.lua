@@ -22,6 +22,7 @@ local function cards(area, prices)
         local children = card.children or {}
         if card.facing == "back" then
             result[i] = { base = sprite(children.back) }
+            if duel.link and duel.link.udp then result[i].id = duel.identify(card) end
         else
             result[i] = {
                 base = sprite(children.center), face = sprite(children.front),
@@ -29,6 +30,7 @@ local function cards(area, prices)
                 price = prices and card.cost or nil, disabled = card.debuff or nil,
                 key = card.config and card.config.center and card.config.center.key,
             }
+            if duel.link and duel.link.udp then duel.describe_card(result[i], card) end
         end
     end
     return result
@@ -48,13 +50,17 @@ local function snapshot()
         end
     end
     local blind = game.blind and game.blind.config and game.blind.config.blind
-    return {
+    local board = {
+        goal = PVP.LOBBY.config.starting_lives,
         phase = phase, lives = PVP.GAME.lives, cash = game.dollars, ante = game.round_resets.ante,
         hands = round.hands_left, discards = round.discards_left, score = number_format(game.chips or 0),
         blind = blind and blind.key, jokers = cards(G.jokers), items = cards(G.consumeables),
         action = action, hand = cards(G.hand),
     }
+    if duel.link and duel.link.udp then duel.describe_board(board) end
+    return board
 end
+duel.snapshot = snapshot
 
 function duel.changed_board(now)
     if not split or now < next_sample or not G.GAME.round_resets then return end
@@ -142,7 +148,9 @@ local function draw_panel(w, h)
         label(ru and "Ожидание..." or "Waiting...", 22, 60, 356, 22)
         return
     end
-    label((ru and "Жизни " or "Lives ") .. tostring(board.lives), 260, 10, 118, 26, G.C.RED, "right")
+    local goal = PVP.LOBBY.config.starting_lives
+    local points = math.max(0, goal - PVP.GAME.lives)
+    label((ru and "Очки " or "Pts ") .. points .. "/" .. goal, 250, 10, 128, 26, G.C.RED, "right")
     local names = ru and { shop = "Магазин", pack = "Набор", select = "Выбор блайнда", reward = "Награда", over = "Итог" }
         or { shop = "Shop", pack = "Booster", select = "Blind select", reward = "Cash out", over = "Game over" }
     local blind = G.P_BLINDS[board.blind]

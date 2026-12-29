@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#093934">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1DQr9vnIyqArf5zsv+rp2NlV9X96XzGKfs1QCA/2qqo='; style-src 'sha256-e3XT+caYyVJOWjBeU0naXl9yZpttfQRGe/bAEpWYZxM='; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3VyFr0HMQamk8bboVvnDfSHOrB+YnLsa3VYj+oXzn0s='; style-src 'sha256-e3XT+caYyVJOWjBeU0naXl9yZpttfQRGe/bAEpWYZxM='; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Duel 1×1</title>
 <style>:root{color-scheme:dark;--cream:#fff4d8;--gold:#ffcb59;--mint:#79ebbf;--red:#ff7467;--navy:#0a2226;--line:#ffffff24;font:16px/1.3 "Trebuchet MS",Arial,sans-serif;color:var(--cream);background:#092c2b}
 *{box-sizing:border-box}
@@ -379,7 +379,7 @@ function table(root,b,own,opponent){
       box.append(el("h2","",blind||labels().select),tools(cmd("select",b.pvp?(b.ready?t("Отменить","Unready"):t("Готов","Ready")):t("Выбрать блайнд","Select blind"),"gold")));
       if(b.skip)box.append(cmd("skip",t("Пропустить","Skip")));
     }else if(b.phase==="reward")box.append(cmd("cash",t("Забрать награду","Cash out"),"gold"));
-    else if(b.phase==="over")box.append(el("h2","",labels().over));
+    else if(b.phase==="over")box.append(el("h2","",b.won==null?labels().over:b.won?t("Победа","Victory"):t("Поражение","Defeat")));
     if(box.children.length)root.append(box);
     const found=kind=>array(b[kind]).find(x=>x.id===focus);
     const item=focus&&(found("jokers")||found("items")||(store&&found("action")));

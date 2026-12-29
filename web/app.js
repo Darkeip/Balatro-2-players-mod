@@ -111,7 +111,7 @@ function table(root,b,own,opponent){
       box.append(el("h2","",blind||labels().select),tools(cmd("select",b.pvp?(b.ready?t("Отменить","Unready"):t("Готов","Ready")):t("Выбрать блайнд","Select blind"),"gold")));
       if(b.skip)box.append(cmd("skip",t("Пропустить","Skip")));
     }else if(b.phase==="reward")box.append(cmd("cash",t("Забрать награду","Cash out"),"gold"));
-    else if(b.phase==="over")box.append(el("h2","",labels().over));
+    else if(b.phase==="over")box.append(el("h2","",b.won==null?labels().over:b.won?t("Победа","Victory"):t("Поражение","Defeat")));
     if(box.children.length)root.append(box);
     const found=kind=>array(b[kind]).find(x=>x.id===focus);
     const item=focus&&(found("jokers")||found("items")||(store&&found("action")));

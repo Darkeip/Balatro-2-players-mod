@@ -99,7 +99,7 @@ while true do
     if ok then return end
     if commands:peek() == false then return end
     if subscribed and not retry_until then retry_until = socket.gettime() + 25 end
-    if socket.gettime() >= (retry_until or deadline) or (not subscribed and attempt >= (index and 4 or #servers * 3)) then
+    if socket.gettime() >= (retry_until or deadline) or (not subscribed and attempt >= (index and 6 or #servers * 6)) then
         events:push({ error = tostring(reason) })
         return
     end
