@@ -13,6 +13,7 @@ exit /b 0
 function Find-Balatro {
     $beside = Split-Path -Parent $env:BALATRO_LAUNCHER
     if (Test-Path -LiteralPath (Join-Path $beside 'Balatro.exe') -PathType Leaf) { return $beside }
+    if (Test-Path -LiteralPath (Join-Path $beside 'Balatro\Balatro.exe') -PathType Leaf) { return (Join-Path $beside 'Balatro') }
     $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
     $libraries = @()
     if ($steam) {
@@ -74,34 +75,34 @@ function Install-PvP($game, $cache) {
         @{ Name = 'BalatroMultiplayer-MultiplayerAPI-1.0.9'; Hash = '8C5FEC62108B48B1F61584825F3B82EF07AB15876016FA95A61B28C8C9FE3199'; Folder = 'MultiplayerAPI' }
         @{ Name = 'BalatroMultiplayer-MultiplayerPvP-1.0.9'; Hash = '69C50E0E874C8BF3E33E689B78F0E3E06612F896A127ED3C7583D7BCB9119601'; Folder = 'MultiplayerPvP' }
     )
-    $mods = Join-Path $env:APPDATA 'Balatro\Mods'
+    $mods = $env:LOVELY_MOD_DIR
     $dll = Join-Path $game 'winmm.dll'
-    $receipt = Join-Path $cache 'installed.txt'
-    $versions = $game + '|' + ($packages.Name -join '|')
+    $receipt = Join-Path $cache 'desktop-installed.txt'
+    $versions = $packages.Name -join '|'
     if ((Test-Path -LiteralPath $receipt) -and (Get-Content -LiteralPath $receipt -Raw).Trim() -eq $versions) {
         $missing = $packages | Where-Object { $_.Folder -and -not (Test-Path -LiteralPath (Join-Path $mods $_.Folder)) }
-        if (-not $missing -and ((Test-Path -LiteralPath $dll) -or (Test-Path -LiteralPath "$dll.duel"))) { return }
+        if (-not $missing) {
+            if (Test-Path -LiteralPath "$dll.duel") { return }
+            # A second game directory only needs its own loader.
+            $packages = @($packages[0])
+        }
     }
-    if (Get-Process Balatro -ErrorAction SilentlyContinue) { throw 'Close Balatro before installing the PvP mods.' }
-    if (Test-Path -LiteralPath (Join-Path $game 'version.dll')) { throw 'An existing version.dll was found beside Balatro.exe. Move the old Lovely injector out of that folder before installing Lovely 0.10.' }
     $stage = Join-Path $cache ('stage-' + [guid]::NewGuid().ToString('N'))
     $backup = Join-Path $cache ('backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     try {
         foreach ($package in $packages) { Expand-Package $package $cache (Join-Path $stage $package.Name) }
-        New-Item -ItemType Directory -Force -Path $mods, $backup | Out-Null
-        $ids = @('Steamodded', 'Multiplayer', 'MultiplayerAPI', 'MultiplayerPvP')
-        $previous = foreach ($directory in Get-ChildItem -LiteralPath $mods -Directory) {
-            foreach ($metadata in Get-ChildItem -LiteralPath $directory.FullName -Filter '*.json' -File) {
-                try { $id = (Get-Content -LiteralPath $metadata.FullName -Raw | ConvertFrom-Json).id } catch { continue }
-                if ($ids -contains $id) { $directory; break }
-            }
-        }
-        foreach ($directory in $previous) { Move-Item -LiteralPath $directory.FullName -Destination $backup }
+        New-Item -ItemType Directory -Force -Path $mods | Out-Null
         foreach ($package in $packages) {
             $source = Join-Path $stage $package.Name
             if ($package.Folder) {
+                # Thunderstore's manifest is not a Steamodded mod definition.
+                $manifest = Join-Path $source 'manifest.json'
+                if (Test-Path -LiteralPath $manifest) { Remove-Item -LiteralPath $manifest }
                 $target = Join-Path $mods $package.Folder
-                if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $backup }
+                if (Test-Path -LiteralPath $target) {
+                    New-Item -ItemType Directory -Force -Path $backup | Out-Null
+                    Move-Item -LiteralPath $target -Destination $backup
+                }
                 Move-Item -LiteralPath $source -Destination $target
             } else {
                 if (-not (Test-Path -LiteralPath $dll)) {
@@ -118,7 +119,7 @@ function Install-PvP($game, $cache) {
 
 function Install-Duel($cache) {
     $root = Split-Path -Parent $env:BALATRO_LAUNCHER
-    $mods = Join-Path $env:APPDATA 'Balatro\Mods'
+    $mods = $env:LOVELY_MOD_DIR
     $files = @(
         'MultiplayerPvP\pvp_api\duel.lua',
         'MultiplayerPvP\ui\lobby\controls.lua',
@@ -130,10 +131,10 @@ function Install-Duel($cache) {
         'MultiplayerPvP\ui\game\game_state.lua',
         'MultiplayerPvP\lib\phantom.lua',
         'Duel\Duel.json', 'Duel\main.lua', 'Duel\link.lua', 'Duel\board.lua', 'Duel\relay.lua',
-        'Duel\seat.lua', 'Duel\web.lua', 'Duel\options.lua'
+        'Duel\seat.lua', 'Duel\web.lua', 'Duel\options.lua', 'Duel\scene.lua', 'Duel\localization\ru.lua'
     )
     if (-not (Test-Path -LiteralPath (Join-Path $root 'Duel\Duel.json'))) {
-        $version = '4284bfa7495b80af7dec0ab8ec76c751564156c2'
+        $version = '9840408b6b6da9d122e9616dd53f1bbb99f63c2d'
         $root = Join-Path $cache "Balatro-2-players-mod-$version"
         $missing = $files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }
         if ($missing) {
@@ -153,8 +154,7 @@ function Install-Duel($cache) {
         }
     }
     if (-not $changes) { return }
-    if (Get-Process Balatro -ErrorAction SilentlyContinue) { throw 'Close Balatro to install Duel.' }
-    New-Item -ItemType Directory -Force -Path (Join-Path $mods 'Duel') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $mods 'Duel\localization') | Out-Null
     foreach ($file in $changes) {
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $mods $file) -Force
     }
@@ -189,7 +189,10 @@ if ($env:BALATRO_MODE -eq '-WatchDuel') {
 $script:steamGame = $false
 $game = Find-Balatro
 $dll = Join-Path $game 'winmm.dll'
-if (Get-Process Balatro -ErrorAction SilentlyContinue) { throw 'Close Balatro before starting Duel.' }
+if (Get-Process Balatro -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $game 'Balatro.exe') }) {
+    throw 'Close this copy of Balatro before starting Duel.'
+}
+if (Test-Path -LiteralPath (Join-Path $game 'version.dll')) { throw 'An existing version.dll was found beside Balatro.exe. Move the old Lovely injector out of that folder before installing Lovely 0.10.' }
 foreach ($path in @($dll, "$dll.duel")) {
     if ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path).Hash -ne $lovelyHash) {
         throw "Already installed a different loader at $path. Leaving it unchanged."
@@ -198,10 +201,21 @@ foreach ($path in @($dll, "$dll.duel")) {
 if ((Test-Path -LiteralPath $dll) -and (Test-Path -LiteralPath "$dll.duel")) { throw 'Two copies of Lovely found. Check the game directory.' }
 Disable-DuelLoader $game
 $cache = Join-Path $env:LOCALAPPDATA 'BalatroTournament'
+$env:LOVELY_MOD_DIR = Join-Path $cache 'Desktop\Mods'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 Install-PvP $game $cache
 Install-Duel $cache
 if ($env:BALATRO_MODE -eq '-InstallOnly') { return }
+if ($script:steamGame -and -not (Get-Process steam -ErrorAction SilentlyContinue)) {
+    $steamExe = (Get-ItemProperty 'HKCU:\Software\Valve\Steam').SteamExe
+    Start-Process -FilePath $steamExe -ArgumentList '-silent' -WindowStyle Hidden
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        Start-Sleep -Seconds 1
+        $active = (Get-ItemProperty 'HKCU:\Software\Valve\Steam\ActiveProcess' -ErrorAction SilentlyContinue).ActiveUser
+    } while (-not $active -and (Get-Date) -lt $deadline)
+    if (-not $active) { throw 'Sign in to Steam, then start Play.cmd again.' }
+}
 if ((Get-FileHash -LiteralPath "$dll.duel").Hash -ne $lovelyHash) { throw 'Invalid Lovely loader.' }
 Rename-Item -LiteralPath "$dll.duel" -NewName 'winmm.dll'
 try {
@@ -209,11 +223,7 @@ try {
     $env:BALATRO_MODE = '-WatchDuel'
     $watch = '-NoLogo -NoProfile -Command "$ErrorActionPreference=''Stop''; $body=(Get-Content -LiteralPath $env:BALATRO_LAUNCHER -Raw) -split ''(?m)^# POWERSHELL\r?$'',2; & ([scriptblock]::Create($body[1]))"'
     Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList $watch
-    if ($script:steamGame -and -not (Get-Process steam -ErrorAction SilentlyContinue)) {
-        Start-Process 'steam://run/2379780'
-    } else {
-        Start-Process -FilePath (Join-Path $game 'Balatro.exe') -WorkingDirectory $game -ArgumentList 'duelpc'
-    }
+    Start-Process -FilePath (Join-Path $game 'Balatro.exe') -WorkingDirectory $game -ArgumentList 'duelpc --disable-console'
 } catch {
     Disable-DuelLoader $game
     throw
