@@ -11,11 +11,15 @@ exit /b 0
 # POWERSHELL
 
 function Find-Balatro {
+    $beside = Split-Path -Parent $env:BALATRO_LAUNCHER
+    if (Test-Path -LiteralPath (Join-Path $beside 'Balatro.exe') -PathType Leaf) { return $beside }
     $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
-    if (-not $steam) { throw 'Install Steam and sign in first.' }
-    $libraries = @($steam)
-    $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
-    if (Test-Path -LiteralPath $vdf) {
+    $libraries = @()
+    if ($steam) {
+        $libraries += $steam
+        $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
+    }
+    if ($steam -and (Test-Path -LiteralPath $vdf)) {
         foreach ($entry in [regex]::Matches((Get-Content -LiteralPath $vdf -Raw), '(?m)^\s*"path"\s+"([^"]+)"')) {
             $libraries += $entry.Groups[1].Value.Replace('\\', '\')
         }
@@ -26,13 +30,27 @@ function Find-Balatro {
         $entry = [regex]::Match((Get-Content -LiteralPath $manifest -Raw), '"installdir"\s+"([^"]+)"')
         if (-not $entry.Success) { continue }
         $game = Join-Path $library ('steamapps\common\' + $entry.Groups[1].Value)
-        if (Test-Path -LiteralPath (Join-Path $game 'Balatro.exe')) { return $game }
+        if (Test-Path -LiteralPath (Join-Path $game 'Balatro.exe')) {
+            $script:steamGame = $true
+            return $game
+        }
     }
-    throw 'Install Balatro from your Steam Library, then run Play.cmd again.'
+    Add-Type -AssemblyName System.Windows.Forms
+    $picker = New-Object System.Windows.Forms.OpenFileDialog
+    $picker.Title = 'Select your installed Balatro.exe'
+    $picker.Filter = 'Balatro|Balatro.exe'
+    if ($picker.ShowDialog() -ne 'OK' -or [IO.Path]::GetFileName($picker.FileName) -ne 'Balatro.exe') {
+        throw 'Select the installed game to continue.'
+    }
+    return (Split-Path -Parent $picker.FileName)
 }
 
 function Expand-Package($package, $cache, $target) {
     $zip = Join-Path $cache ($package.Name + '.zip')
+    $bundle = Join-Path (Split-Path -Parent $env:BALATRO_LAUNCHER) ('packages\' + $package.Name + '.zip')
+    if ((Test-Path -LiteralPath $bundle) -and (Get-FileHash -LiteralPath $bundle).Hash -eq $package.Hash) {
+        $zip = $bundle
+    }
     $valid = (Test-Path -LiteralPath $zip) -and (Get-FileHash -LiteralPath $zip).Hash -eq $package.Hash
     if (-not $valid) {
         Write-Host "Downloading $($package.Name)..."
@@ -62,7 +80,7 @@ function Install-PvP($game, $cache) {
     $versions = $game + '|' + ($packages.Name -join '|')
     if ((Test-Path -LiteralPath $receipt) -and (Get-Content -LiteralPath $receipt -Raw).Trim() -eq $versions) {
         $missing = $packages | Where-Object { $_.Folder -and -not (Test-Path -LiteralPath (Join-Path $mods $_.Folder)) }
-        if (-not $missing -and (Test-Path -LiteralPath $dll)) { return }
+        if (-not $missing -and ((Test-Path -LiteralPath $dll) -or (Test-Path -LiteralPath "$dll.duel"))) { return }
     }
     if (Get-Process Balatro -ErrorAction SilentlyContinue) { throw 'Close Balatro before installing the PvP mods.' }
     if (Test-Path -LiteralPath (Join-Path $game 'version.dll')) { throw 'An existing version.dll was found beside Balatro.exe. Move the old Lovely injector out of that folder before installing Lovely 0.10.' }
@@ -86,8 +104,9 @@ function Install-PvP($game, $cache) {
                 if (Test-Path -LiteralPath $target) { Move-Item -LiteralPath $target -Destination $backup }
                 Move-Item -LiteralPath $source -Destination $target
             } else {
-                if (Test-Path -LiteralPath $dll) { Copy-Item -LiteralPath $dll -Destination $backup }
-                Copy-Item -LiteralPath (Join-Path $source 'winmm.dll') -Destination $dll -Force
+                if (-not (Test-Path -LiteralPath $dll)) {
+                    Copy-Item -LiteralPath (Join-Path $source 'winmm.dll') -Destination "$dll.duel" -Force
+                }
             }
         }
         Set-Content -LiteralPath $receipt -Value $versions -Encoding UTF8
@@ -114,7 +133,7 @@ function Install-Duel($cache) {
         'Duel\seat.lua', 'Duel\web.lua', 'Duel\options.lua'
     )
     if (-not (Test-Path -LiteralPath (Join-Path $root 'Duel\Duel.json'))) {
-        $version = '15c25fc4e9c1f79192dc27c55ba8fdcfac3aece4'
+        $version = '4284bfa7495b80af7dec0ab8ec76c751564156c2'
         $root = Join-Path $cache "Balatro-2-players-mod-$version"
         $missing = $files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) }
         if ($missing) {
@@ -141,16 +160,61 @@ function Install-Duel($cache) {
     }
 }
 
+# Keep the verified Lovely loader inactive between matches. Steam's files,
+# account, licenses and launch options are never changed by this switch.
+$lovelyHash = '6F707D32FF022F155584340BFB19CD93205CB47234E8BEC80CCFC747222DFEA2'
+function Disable-DuelLoader($game) {
+    $dll = Join-Path $game 'winmm.dll'
+    if ((Test-Path -LiteralPath $dll) -and (Get-FileHash -LiteralPath $dll).Hash -eq $lovelyHash) {
+        Rename-Item -LiteralPath $dll -NewName 'winmm.dll.duel'
+    }
+}
+
+if ($env:BALATRO_MODE -eq '-WatchDuel') {
+    $game = $env:BALATRO_DUEL_GAME
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        $games = Get-Process Balatro -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $game 'Balatro.exe') }
+        if ($games) { break }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $deadline)
+    while ($games) {
+        $games | Wait-Process -ErrorAction SilentlyContinue
+        $games = Get-Process Balatro -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $game 'Balatro.exe') }
+    }
+    Disable-DuelLoader $game
+    return
+}
+
+$script:steamGame = $false
 $game = Find-Balatro
+$dll = Join-Path $game 'winmm.dll'
+if (Get-Process Balatro -ErrorAction SilentlyContinue) { throw 'Close Balatro before starting Duel.' }
+foreach ($path in @($dll, "$dll.duel")) {
+    if ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path).Hash -ne $lovelyHash) {
+        throw "Already installed a different loader at $path. Leaving it unchanged."
+    }
+}
+if ((Test-Path -LiteralPath $dll) -and (Test-Path -LiteralPath "$dll.duel")) { throw 'Two copies of Lovely found. Check the game directory.' }
+Disable-DuelLoader $game
 $cache = Join-Path $env:LOCALAPPDATA 'BalatroTournament'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 Install-PvP $game $cache
 Install-Duel $cache
 if ($env:BALATRO_MODE -eq '-InstallOnly') { return }
-if (-not (Get-Process Balatro -ErrorAction SilentlyContinue)) {
-    if (Get-Process steam -ErrorAction SilentlyContinue) {
-        Start-Process -FilePath (Join-Path $game 'Balatro.exe') -WorkingDirectory $game
-    } else {
+if ((Get-FileHash -LiteralPath "$dll.duel").Hash -ne $lovelyHash) { throw 'Invalid Lovely loader.' }
+Rename-Item -LiteralPath "$dll.duel" -NewName 'winmm.dll'
+try {
+    $env:BALATRO_DUEL_GAME = $game
+    $env:BALATRO_MODE = '-WatchDuel'
+    $watch = '-NoLogo -NoProfile -Command "$ErrorActionPreference=''Stop''; $body=(Get-Content -LiteralPath $env:BALATRO_LAUNCHER -Raw) -split ''(?m)^# POWERSHELL\r?$'',2; & ([scriptblock]::Create($body[1]))"'
+    Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList $watch
+    if ($script:steamGame -and -not (Get-Process steam -ErrorAction SilentlyContinue)) {
         Start-Process 'steam://run/2379780'
+    } else {
+        Start-Process -FilePath (Join-Path $game 'Balatro.exe') -WorkingDirectory $game -ArgumentList 'duelpc'
     }
+} catch {
+    Disable-DuelLoader $game
+    throw
 }
